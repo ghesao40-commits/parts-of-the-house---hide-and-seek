@@ -1,0 +1,4055 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Parts of the House — Smartboard Game</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- QR Code Generator for Classroom Smartboard Sharing -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+  <!-- PeerJS for Zero-Config Cross-Device Live Sync (Smartboard <-> Student iPads) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.5/peerjs.min.js"></script>
+
+  <!-- Playful, High-Legibility Classroom Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['Fredoka', 'system-ui', 'sans-serif'],
+            body: ['Nunito', 'system-ui', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* =========================================================================
+       BASE THEME & VIEWPORT FIT (Locked single-screen on tablets/smartboards)
+       ========================================================================= */
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Nunito', system-ui, sans-serif;
+      background: linear-gradient(180deg, #bae6fd 0%, #e0f2fe 58%, #bbf7d0 58%, #86efac 100%);
+      color: #451a03;
+      min-height: 100dvh;
+      overflow-x: hidden;
+    }
+
+    /* Keep the entire smartboard view inside one viewport with zero vertical scrolling */
+    @media (min-width: 768px) {
+      body.board-mode-lock {
+        height: 100dvh;
+        overflow: hidden;
+      }
+      body.board-mode-lock #board-app {
+        height: 100dvh;
+        overflow: hidden;
+      }
+    }
+
+    /* Prevent iPad Safari double-tap zoom on quick tile tapping */
+    button, [role="button"], input {
+      touch-action: manipulation;
+    }
+
+    /* Tactile bubbly classroom button feedback */
+    .btn-game {
+      transition: transform 0.12s ease, filter 0.12s ease, box-shadow 0.12s ease;
+      cursor: pointer;
+      user-select: none;
+    }
+    .btn-game:hover:not(:disabled) {
+      filter: brightness(1.04);
+      transform: translateY(-1px);
+    }
+    .btn-game:active:not(:disabled) {
+      transform: translateY(2px) scale(0.98);
+    }
+    .btn-game:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    /* =========================================================================
+       SOFT SKY CLOUDS & CHIMNEY SMOKE
+       ========================================================================= */
+    @keyframes cloudDrift {
+      0%, 100% { transform: translateX(0px); }
+      50% { transform: translateX(18px); }
+    }
+    .cloud-slow { animation: cloudDrift 13s ease-in-out infinite; }
+    .cloud-slower { animation: cloudDrift 18s ease-in-out infinite reverse; }
+
+    @keyframes smokeRise {
+      0% { transform: translateY(0) scale(0.75); opacity: 0.78; }
+      100% { transform: translateY(-28px) translateX(10px) scale(1.55); opacity: 0; }
+    }
+    .smoke-puff { animation: smokeRise 2.8s ease-out infinite; }
+    .smoke-puff-2 { animation: smokeRise 2.8s ease-out 1.4s infinite; }
+
+    /* =========================================================================
+       CUTAWAY HOUSE ROOF & CLICKABLE 3D DOORS
+       ========================================================================= */
+    .house-roof-shape {
+      clip-path: polygon(50% 0%, 100% 100%, 0% 100%);
+      background: repeating-linear-gradient(
+        180deg,
+        #dc2626 0px,
+        #dc2626 11px,
+        #b91c1c 11px,
+        #b91c1c 14px
+      );
+    }
+
+    .garage-roof-lip {
+      background: repeating-linear-gradient(
+        90deg,
+        #475569 0px,
+        #475569 18px,
+        #334155 18px,
+        #334155 21px
+      );
+    }
+
+    .room-card {
+      perspective: 1100px;
+    }
+
+    .room-door {
+      transform-origin: left center;
+      transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.32s ease;
+      backface-visibility: hidden;
+    }
+
+    .room-door.door-interior {
+      background:
+        repeating-linear-gradient(
+          90deg,
+          rgba(120, 53, 15, 0.14) 0px,
+          rgba(120, 53, 15, 0.14) 3px,
+          transparent 3px,
+          transparent 26px
+        ),
+        linear-gradient(160deg, #f59e0b 0%, #d97706 55%, #b45309 100%);
+      box-shadow: inset 0 0 0 6px rgba(120, 53, 15, 0.25);
+    }
+
+    .room-door.door-garage {
+      transform-origin: top center;
+      background:
+        repeating-linear-gradient(
+          180deg,
+          #e2e8f0 0px,
+          #e2e8f0 18px,
+          #cbd5e1 18px,
+          #94a3b8 22px
+        );
+      box-shadow: inset 0 0 0 6px rgba(51, 65, 85, 0.25);
+    }
+
+    .room-door.door-yard {
+      background:
+        repeating-linear-gradient(
+          90deg,
+          #34d399 0px,
+          #34d399 20px,
+          #10b981 20px,
+          #059669 24px
+        );
+      box-shadow: inset 0 0 0 6px rgba(6, 78, 59, 0.24);
+    }
+
+    .room-door.opened {
+      transform: rotateY(-104deg);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .room-door.door-garage.opened {
+      transform: rotateX(86deg);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* =========================================================================
+       CHARACTER POP, AUDIO WAVE, AUTOPLAY PULSE & FEEDBACK ANIMATIONS
+       ========================================================================= */
+    @keyframes popBounce {
+      0% { transform: scale(0.5) translateY(14px); opacity: 0; }
+      65% { transform: scale(1.07) translateY(-4px); opacity: 1; }
+      100% { transform: scale(1) translateY(0); opacity: 1; }
+    }
+    .char-pop {
+      animation: popBounce 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes soundBar {
+      0%, 100% { transform: scaleY(0.35); }
+      50% { transform: scaleY(1); }
+    }
+    .wave-bars span {
+      display: inline-block;
+      width: 3px;
+      height: 15px;
+      border-radius: 999px;
+      background: currentColor;
+      animation: soundBar 0.55s ease-in-out infinite;
+    }
+    .wave-bars span:nth-child(2) { animation-delay: 0.14s; }
+    .wave-bars span:nth-child(3) { animation-delay: 0.28s; }
+
+    @keyframes gentlePulseRing {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(14, 165, 233, 0.65); }
+      50% { box-shadow: 0 0 0 10px rgba(14, 165, 233, 0); }
+    }
+    .autoplay-nudge {
+      animation: gentlePulseRing 1.4s ease-in-out infinite;
+    }
+
+    @keyframes shakeWrong {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-7px); }
+      40% { transform: translateX(7px); }
+      60% { transform: translateX(-5px); }
+      80% { transform: translateX(5px); }
+    }
+    .shake-wrong {
+      animation: shakeWrong 0.36s ease-in-out;
+    }
+
+    @keyframes roundToastIn {
+      0% { transform: translateY(-8px) scale(0.96); opacity: 0; }
+      100% { transform: translateY(0) scale(1); opacity: 1; }
+    }
+    .round-flash {
+      animation: roundToastIn 0.28s ease-out;
+    }
+
+    /* Fullscreen confetti layer */
+    #confetti-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 90;
+    }
+
+    /* Make QR image crisp inside modal */
+    #qr-code-box img,
+    #qr-code-box canvas {
+      display: block !important;
+      margin: 0 auto;
+      border-radius: 0.5rem;
+    }
+  </style>
+</head>
+<body class="board-mode-lock">
+  <!-- Decorative Sky Clouds -->
+  <div class="fixed inset-x-0 top-12 pointer-events-none z-0 overflow-hidden h-28 opacity-80" aria-hidden="true">
+    <svg class="cloud-slow absolute left-[4%] top-2 w-28 sm:w-36 text-white" viewBox="0 0 160 70" fill="currentColor">
+      <circle cx="46" cy="44" r="22" />
+      <circle cx="76" cy="30" r="26" />
+      <circle cx="110" cy="42" r="20" />
+      <rect x="44" y="42" width="68" height="22" rx="11" />
+    </svg>
+    <svg class="cloud-slower absolute right-[6%] top-4 w-32 sm:w-44 text-white" viewBox="0 0 160 70" fill="currentColor">
+      <circle cx="48" cy="44" r="21" />
+      <circle cx="80" cy="28" r="27" />
+      <circle cx="114" cy="44" r="19" />
+      <rect x="46" y="42" width="70" height="22" rx="11" />
+    </svg>
+  </div>
+
+  <!-- Confetti Celebration Canvas -->
+  <canvas id="confetti-canvas"></canvas>
+
+  <!-- =========================================================================
+       1. SMARTBOARD / TEACHER VIEW (Single-Screen 100dvh on md+)
+       ========================================================================= -->
+  <div id="board-app" class="relative z-10 w-full max-w-[1720px] mx-auto px-2.5 sm:px-4 py-2 flex flex-col gap-2 min-h-[100dvh] md:min-h-0">
+
+    <!-- Compact 2-Row Smartboard Toolbar (Audio-Only Questions — Zero Spoilers!) -->
+    <header class="shrink-0 bg-white/95 backdrop-blur-sm rounded-2xl border-[3px] border-amber-300 shadow-lg px-2.5 sm:px-4 py-1.5 sm:py-2 flex flex-col gap-1.5">
+
+      <!-- Row 1: Title, Stats & Utility Buttons -->
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="text-xl sm:text-2xl leading-none" aria-hidden="true">🏡</span>
+          <h1 class="font-display font-bold text-lg sm:text-2xl text-amber-950 tracking-tight truncate">
+            Parts of the House
+          </h1>
+          <!-- Visible only when offline after opening Student QR -->
+          <button id="offline-pin-chip" type="button" title="Click to open Student QR & Round PIN"
+            class="hidden btn-game px-2.5 py-0.5 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-950 border-2 border-sky-400 font-display font-bold text-xs sm:text-sm tracking-wider">
+            PIN: <span id="offline-pin-chip-val">000</span>
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <div class="px-2.5 py-0.5 rounded-xl bg-amber-100 border-2 border-amber-300 font-display font-bold text-xs sm:text-sm text-amber-950">
+            ⭐ <span id="stat-score">0</span>
+          </div>
+          <div class="px-2.5 py-0.5 rounded-xl bg-sky-100 border-2 border-sky-300 font-display font-bold text-xs sm:text-sm text-sky-950">
+            🏠 #<span id="stat-round">1</span>
+          </div>
+          <div class="px-2.5 py-0.5 rounded-xl bg-rose-100 border-2 border-rose-300 font-display font-bold text-xs sm:text-sm text-rose-950">
+            🔥 <span id="stat-streak">0</span>
+          </div>
+          <button id="btn-mute" type="button" title="Mute / Unmute audio"
+            class="btn-game px-2.5 py-0.5 sm:py-1 rounded-xl bg-amber-50 hover:bg-amber-100 border-2 border-amber-300 font-display font-bold text-xs sm:text-sm text-amber-950">
+            🔊
+          </button>
+          <button id="btn-fullscreen" type="button" title="Toggle smartboard fullscreen"
+            class="btn-game px-2.5 py-0.5 sm:py-1 rounded-xl bg-amber-50 hover:bg-amber-100 border-2 border-amber-300 font-display font-bold text-xs sm:text-sm text-amber-950">
+            ⛶ Full
+          </button>
+        </div>
+      </div>
+
+      <!-- Row 2: Audio Controls, New House, Student QR, People (1-2) & Rooms (Random / 2-8) -->
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <!-- Main Action Buttons -->
+        <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <button id="btn-speak-question" type="button" title="Play spoken question only"
+            class="btn-game px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-xl sm:rounded-2xl bg-gradient-to-b from-sky-400 to-sky-600 hover:from-sky-500 hover:to-sky-700 text-white border-b-4 border-sky-800 font-display font-bold text-base sm:text-lg shadow-md flex items-center gap-1.5">
+            <span id="icon-question">🔊</span>
+            <span id="wave-question" class="wave-bars hidden items-end gap-0.5 h-4" aria-hidden="true">
+              <span></span><span></span><span></span>
+            </span>
+            <span>Listen</span>
+          </button>
+
+          <button id="btn-speak-answer" type="button" title="Play spoken pronoun answer"
+            class="btn-game px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-xl sm:rounded-2xl bg-gradient-to-b from-emerald-400 to-emerald-600 hover:from-emerald-500 hover:to-emerald-700 text-white border-b-4 border-emerald-800 font-display font-bold text-base sm:text-lg shadow-md flex items-center gap-1.5">
+            <span id="icon-answer">🗣️</span>
+            <span id="wave-answer" class="wave-bars hidden items-end gap-0.5 h-4" aria-hidden="true">
+              <span></span><span></span><span></span>
+            </span>
+            <span>Play Answer</span>
+          </button>
+
+          <button id="btn-new-house" type="button" title="Generate a new random house and hidden family member(s)"
+            class="btn-game px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-xl sm:rounded-2xl bg-gradient-to-b from-amber-400 to-orange-500 hover:from-amber-500 hover:to-orange-600 text-white border-b-4 border-orange-700 font-display font-bold text-base sm:text-lg shadow-md flex items-center gap-1.5">
+            <span>🏠</span>
+            <span>New House</span>
+          </button>
+
+          <button id="btn-open-qr" type="button" title="Show QR code for students to rearrange words on their iPad"
+            class="btn-game px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-xl sm:rounded-2xl bg-gradient-to-b from-indigo-500 to-violet-600 hover:from-indigo-600 hover:to-violet-700 text-white border-b-4 border-indigo-800 font-display font-bold text-base sm:text-lg shadow-md flex items-center gap-1.5">
+            <span>📱</span>
+            <span>Student QR</span>
+            <span id="qr-live-dot" class="hidden w-2.5 h-2.5 rounded-full bg-emerald-300 ring-2 ring-emerald-100" title="Live Auto-Sync Active"></span>
+            <span id="qr-solved-badge" class="hidden ml-0.5 px-2 py-0.5 rounded-full bg-emerald-400 text-emerald-950 text-xs font-extrabold shadow-sm">0</span>
+          </button>
+        </div>
+
+        <!-- Classroom Customization: People (1 or 2 max) & Rooms (Random or 2..8) -->
+        <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <!-- People Toggle -->
+          <div class="flex items-center gap-1 bg-amber-50 border-2 border-amber-300 rounded-xl p-0.5">
+            <span class="px-1.5 font-display font-bold text-xs sm:text-sm text-amber-900">People:</span>
+            <button type="button" data-people-count="1"
+              class="people-count-btn btn-game px-2.5 py-1 rounded-lg font-display font-bold text-sm sm:text-base">
+              👤 1
+            </button>
+            <button type="button" data-people-count="2"
+              class="people-count-btn btn-game px-2.5 py-1 rounded-lg font-display font-bold text-sm sm:text-base">
+              👥 2
+            </button>
+          </div>
+
+          <!-- Room Count Selector -->
+          <div class="flex items-center flex-wrap gap-0.5 bg-amber-50 border-2 border-amber-300 rounded-xl p-0.5">
+            <span class="px-1.5 font-display font-bold text-xs sm:text-sm text-amber-900">Rooms:</span>
+            <button type="button" data-room-count="random"
+              class="room-count-btn btn-game px-2 py-1 rounded-lg font-display font-bold text-xs sm:text-sm" title="Random 3 to 8 rooms">
+              🎲
+            </button>
+            <button type="button" data-room-count="2" class="room-count-btn btn-game px-2 py-1 rounded-lg font-display font-bold text-xs sm:text-sm">2</button>
+            <button type="button" data-room-count="3" class="room-count-btn btn-game px-2 py-1 rounded-lg font-display font-bold text-xs sm:text-sm">3</button>
+            <button type="button" data-room-count="4" class="room-count-btn btn-game px-2 py-1 rounded-lg font-display font-bold text-xs sm:text-sm">4</button>
+            <button type="button" data-room-count="5" class="room-count-btn btn-game px-2 py-1 rounded-lg font-display font-bold text-xs sm:text-sm">5</button>
+            <button type="button" data-room-count="6" class="room-count-btn btn-game px-2 py-1 rounded-lg font-display font-bold text-xs sm:text-sm">6</button>
+            <button type="button" data-room-count="7" class="room-count-btn btn-game px-2 py-1 rounded-lg font-display font-bold text-xs sm:text-sm">7</button>
+            <button type="button" data-room-count="8" class="room-count-btn btn-game px-2 py-1 rounded-lg font-display font-bold text-xs sm:text-sm">8</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Auto-Scaling Cutaway House Stage -->
+    <main id="house-stage" class="flex-1 min-h-[290px] md:min-h-0 flex items-stretch justify-center overflow-hidden py-0.5">
+      <!-- Rendered dynamically by renderHouse() -->
+    </main>
+
+    <!-- Always-Visible Bottom Unscramble Panel (Pronouns + All-Lowercase Room Names) -->
+    <section id="answer-scramble-section"
+      class="shrink-0 bg-white/96 backdrop-blur-sm rounded-2xl border-[3px] border-amber-300 shadow-xl px-3 sm:px-4 py-2 sm:py-2.5 flex flex-col gap-2">
+
+      <!-- Scramble Header & Helper Controls -->
+      <div class="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="font-display font-bold text-base sm:text-xl text-amber-950 flex items-center gap-1.5">
+            <span>🧩</span>
+            <span>Unscramble the Answer</span>
+          </span>
+          <!-- Sentence vs Letters toggle -->
+          <div class="flex items-center gap-0.5 bg-amber-100 border-2 border-amber-300 rounded-xl p-0.5">
+            <button type="button" data-scramble-type="words"
+              class="scramble-type-btn btn-game px-2.5 py-0.5 rounded-lg font-display font-bold text-xs sm:text-sm">
+              📝 Sentence
+            </button>
+            <button type="button" data-scramble-type="letters"
+              class="scramble-type-btn btn-game px-2.5 py-0.5 rounded-lg font-display font-bold text-xs sm:text-sm">
+              🔤 Letters
+            </button>
+          </div>
+          <span id="scramble-status-pill"
+            class="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-sky-50 border border-sky-200 text-sky-900 font-bold text-xs">
+            Tap a room door or 🏠 ? to reveal the word
+          </span>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <button id="btn-scramble-hint" type="button"
+            class="btn-game px-2.5 sm:px-3 py-1 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 border-2 border-amber-400 font-display font-bold text-xs sm:text-sm shadow-sm">
+            💡 Hint
+          </button>
+          <button id="btn-scramble-shuffle" type="button"
+            class="btn-game px-2.5 sm:px-3 py-1 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-950 border-2 border-sky-400 font-display font-bold text-xs sm:text-sm shadow-sm">
+            🔀 Shuffle
+          </button>
+          <button id="btn-scramble-clear" type="button"
+            class="btn-game px-2.5 sm:px-3 py-1 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-950 border-2 border-rose-400 font-display font-bold text-xs sm:text-sm shadow-sm">
+            ↩️ Clear
+          </button>
+        </div>
+      </div>
+
+      <!-- Scramble Answer Slots & Tile Bank -->
+      <div id="scramble-body" class="flex flex-col gap-2 items-center justify-center">
+        <!-- Rendered dynamically by renderScrambleSection() -->
+      </div>
+    </section>
+  </div>
+
+  <!-- =========================================================================
+       2. STUDENT QR & LIVE SYNC MODAL
+       ========================================================================= -->
+  <div id="qr-modal" class="hidden fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm p-3 sm:p-5 flex items-center justify-center overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="qr-modal-title">
+    <div class="bg-white rounded-3xl border-4 border-indigo-300 shadow-2xl w-full max-w-3xl p-4 sm:p-6 flex flex-col gap-4 max-h-[94dvh] overflow-y-auto">
+
+      <!-- Modal Header -->
+      <div class="flex items-center justify-between gap-3 border-b-2 border-indigo-100 pb-3">
+        <div class="flex items-center gap-2">
+          <span class="text-2xl sm:text-3xl">📱</span>
+          <div>
+            <h2 id="qr-modal-title" class="font-display font-bold text-xl sm:text-2xl text-indigo-950 leading-tight">
+              Student iPad Rearrange Screen
+            </h2>
+            <p class="text-xs sm:text-sm font-bold text-indigo-700">
+              Students only see the scrambled answer — the house stays hidden on the board.
+            </p>
+          </div>
+        </div>
+        <button id="btn-close-qr" type="button" aria-label="Close QR modal"
+          class="btn-game w-10 h-10 rounded-2xl bg-slate-100 hover:bg-slate-200 border-2 border-slate-300 font-display font-bold text-xl text-slate-700 flex items-center justify-center shrink-0">
+          ✕
+        </button>
+      </div>
+
+      <!-- Modal Two-Column Content -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+
+        <!-- Left Column: Scannable QR Code & Sync Status -->
+        <div class="bg-indigo-50/90 border-2 border-indigo-200 rounded-2xl p-4 flex flex-col items-center gap-3">
+          <div id="qr-code-box" class="bg-white p-3.5 rounded-2xl shadow-md border-4 border-indigo-200 flex items-center justify-center min-w-[236px] min-h-[236px]"></div>
+
+          <div class="flex flex-wrap items-center justify-center gap-2">
+            <span class="px-3 py-1 rounded-xl bg-indigo-900 text-white font-display font-bold text-base tracking-widest shadow-sm">
+              CODE: <span id="qr-session-code">------</span>
+            </span>
+            <span id="qr-sync-status" class="px-3 py-1 rounded-xl bg-amber-100 text-amber-900 border border-amber-300 font-bold text-xs sm:text-sm">
+              🟡 Connecting…
+            </span>
+            <span id="qr-connected-count" class="hidden px-2.5 py-1 rounded-xl bg-indigo-100 text-indigo-900 border border-indigo-300 font-bold text-xs sm:text-sm">
+              📱 0 online
+            </span>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-center gap-2">
+            <button id="btn-retry-sync" type="button"
+              class="hidden btn-game px-3 py-1 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-display font-bold text-xs sm:text-sm shadow-sm">
+              🔄 Retry Live Sync
+            </button>
+            <button id="btn-switch-relay" type="button"
+              class="hidden btn-game px-3 py-1 rounded-xl bg-white hover:bg-indigo-100 text-indigo-900 border border-indigo-300 font-bold text-xs shadow-sm">
+              🌐 Switch to HTTPS Relay
+            </button>
+          </div>
+
+          <p id="qr-reuse-note" class="text-center text-xs sm:text-sm font-extrabold text-indigo-900 leading-snug max-w-[270px]">
+            Scan once per lesson — iPads stay connected for every new house.
+          </p>
+
+          <!-- Offline 3-Digit Round PIN (shown only when live auto-sync is offline) -->
+          <div id="qr-round-pin-box" class="hidden w-full bg-white border-2 border-sky-300 rounded-2xl p-2.5 text-center shadow-sm">
+            <div class="text-xs font-extrabold text-sky-800 uppercase tracking-wide">
+              Round <span id="qr-pin-round-num">1</span> PIN (No Re-Scan Needed)
+            </div>
+            <div id="qr-round-pin-value" class="font-display font-bold text-3xl tracking-[0.22em] text-sky-950 mt-0.5">
+              000
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Column: Board Controls, URL, Preview & Live Completions -->
+        <div class="flex flex-col gap-3">
+          <!-- Room Word Visibility Option -->
+          <div class="bg-amber-50 border-2 border-amber-200 rounded-2xl p-3 flex flex-col gap-2">
+            <span class="font-display font-bold text-sm sm:text-base text-amber-950">
+              Room Word on Student iPads:
+            </span>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button id="btn-student-word-sync" type="button"
+                class="btn-game px-2.5 py-2 rounded-xl font-display font-bold text-xs sm:text-sm border-2">
+                🔄 Sync w/ Board
+              </button>
+              <button id="btn-student-word-always" type="button"
+                class="btn-game px-2.5 py-2 rounded-xl font-display font-bold text-xs sm:text-sm border-2">
+                👁️ Always Visible
+              </button>
+            </div>
+          </div>
+
+          <!-- Hosted URL Notice & Input -->
+          <div id="qr-url-box" class="bg-slate-50 border-2 border-slate-200 rounded-2xl p-3 flex flex-col gap-2">
+            <label for="qr-custom-base-url" class="font-display font-bold text-sm text-slate-800">
+              Share Link Base URL <span id="qr-url-hint" class="font-body font-bold text-xs text-slate-500">(optional)</span>
+            </label>
+            <input id="qr-custom-base-url" type="url" placeholder="https://your-site.github.io/parts_of_the_house.html"
+              class="w-full px-3 py-1.5 rounded-xl border-2 border-slate-300 bg-white text-sm font-semibold text-slate-800 focus:outline-none focus:border-indigo-500" />
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="btn-copy-student-link" type="button"
+                class="btn-game flex-1 px-3 py-1.5 rounded-xl bg-indigo-100 hover:bg-indigo-200 text-indigo-950 border-2 border-indigo-300 font-display font-bold text-xs sm:text-sm">
+                📋 Copy Link
+              </button>
+              <button id="btn-preview-student" type="button"
+                class="btn-game flex-1 px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white border-b-2 border-violet-900 font-display font-bold text-xs sm:text-sm">
+                👀 Preview Student Screen
+              </button>
+            </div>
+            <p id="qr-copy-feedback" class="hidden text-xs font-extrabold text-emerald-700 text-center"></p>
+          </div>
+
+          <!-- Students Solved List for Current Round -->
+          <div class="bg-emerald-50 border-2 border-emerald-200 rounded-2xl p-3 flex flex-col gap-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-display font-bold text-sm sm:text-base text-emerald-950">
+                🎓 Students Solved (Round <span id="qr-subs-round">1</span>)
+              </span>
+              <span id="qr-subs-count" class="px-2.5 py-0.5 rounded-full bg-emerald-600 text-white font-display font-bold text-xs">
+                0
+              </span>
+            </div>
+            <div id="qr-subs-list" class="flex flex-wrap gap-1.5 min-h-[38px] max-h-28 overflow-y-auto items-center">
+              <span class="text-xs font-bold text-emerald-800/80">Waiting for students to solve this round…</span>
+            </div>
+            <p class="text-[11px] font-bold text-emerald-900/70">
+              Tip: Remind students to type first names or nicknames only.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       3. DEDICATED STUDENT IPAD VIEW (Rearrange Only — House Never Shown)
+       ========================================================================= -->
+  <div id="student-app" class="hidden relative z-10 w-full max-w-3xl mx-auto px-3 sm:px-5 py-4 min-h-[100dvh] flex flex-col gap-4">
+
+    <!-- Preview Mode Top Strip (Only visible when launched from Smartboard Modal) -->
+    <div id="student-preview-bar" class="hidden bg-violet-900 text-white rounded-2xl px-3.5 py-2 shadow-lg flex flex-wrap items-center justify-between gap-2">
+      <span class="font-display font-bold text-sm sm:text-base">👀 Teacher Preview — Student iPad View</span>
+      <div class="flex items-center gap-2">
+        <button id="btn-preview-next-round" type="button"
+          class="hidden btn-game px-3 py-1 rounded-xl bg-amber-400 hover:bg-amber-300 text-amber-950 font-display font-bold text-xs sm:text-sm">
+          🏠 Next Round →
+        </button>
+        <button id="btn-exit-student-preview" type="button"
+          class="hidden btn-game px-3 py-1 rounded-xl bg-white hover:bg-violet-100 text-violet-950 font-display font-bold text-xs sm:text-sm">
+          ← Back to Smartboard
+        </button>
+      </div>
+    </div>
+
+    <!-- Student Top Card -->
+    <header class="bg-white/95 rounded-3xl border-[3px] border-indigo-300 shadow-lg p-3.5 sm:p-4 flex flex-col gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="text-2xl">🧩</span>
+          <h1 class="font-display font-bold text-xl sm:text-2xl text-indigo-950">Rearrange the Words</h1>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span id="student-sync-label" class="px-2.5 py-1 rounded-xl bg-amber-100 text-amber-950 border border-amber-300 font-bold text-xs">
+            🟡 Connecting…
+          </span>
+          <button id="btn-student-refresh" type="button" title="Check for your teacher's latest round"
+            class="hidden btn-game px-2.5 py-1 rounded-xl bg-sky-100 hover:bg-sky-200 border border-sky-300 font-bold text-xs text-sky-950">
+            🔄
+          </button>
+          <button id="btn-student-mute" type="button" title="Mute / Unmute sounds"
+            class="btn-game px-2.5 py-1 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 font-bold text-xs text-indigo-950">
+            🔊
+          </button>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5 flex-1 min-w-[170px]">
+          <label for="student-name-input" class="font-display font-bold text-sm text-indigo-900 shrink-0">Name:</label>
+          <input id="student-name-input" type="text" maxlength="20" placeholder="First name / nickname"
+            class="w-full max-w-[220px] px-3 py-1.5 rounded-xl border-2 border-indigo-200 bg-indigo-50/50 font-bold text-sm text-indigo-950 focus:outline-none focus:border-indigo-500 focus:bg-white" />
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="px-2.5 py-1 rounded-xl bg-sky-100 border border-sky-300 font-display font-bold text-xs sm:text-sm text-sky-950">
+            🏠 #<span id="student-round-num">1</span>
+          </span>
+          <span class="px-2.5 py-1 rounded-xl bg-amber-100 border border-amber-300 font-display font-bold text-xs sm:text-sm text-amber-950">
+            ⭐ <span id="student-score-num">0</span>
+          </span>
+          <span class="px-2.5 py-1 rounded-xl bg-rose-100 border border-rose-300 font-display font-bold text-xs sm:text-sm text-rose-950">
+            🔥 <span id="student-streak-num">0</span>
+          </span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Round Update Toast Banner -->
+    <div id="student-round-toast"
+      class="hidden bg-emerald-600 text-white rounded-2xl px-4 py-2.5 text-center font-display font-bold text-base sm:text-lg shadow-lg">
+    </div>
+
+    <!-- Main Student Workspace -->
+    <main id="student-workspace"
+      class="flex-1 bg-white/96 rounded-3xl border-[3px] border-amber-300 shadow-xl p-4 sm:p-6 flex flex-col items-center justify-center gap-4">
+      <!-- Rendered dynamically by renderStudentWorkspace() -->
+    </main>
+
+    <!-- Student Offline 3-Digit Round PIN Bar & Practice Mode (Hidden when live sync active) -->
+    <form id="student-offline-pin-form"
+      class="hidden bg-white/95 rounded-2xl border-2 border-sky-300 shadow-md p-3 flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2 flex-wrap">
+        <label for="student-pin-input" class="font-display font-bold text-sm text-sky-950">Next Round PIN:</label>
+        <input id="student-pin-input" type="text" inputmode="numeric" maxlength="8" placeholder="3-digit PIN or Code"
+          class="w-36 px-3 py-1.5 rounded-xl border-2 border-sky-300 bg-sky-50 font-display font-bold text-base text-center tracking-widest text-sky-950 focus:outline-none focus:border-sky-600" />
+        <button type="submit"
+          class="btn-game px-3.5 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-display font-bold text-sm">
+          Go →
+        </button>
+      </div>
+      <button id="btn-student-practice" type="button"
+        class="btn-game px-3.5 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 border-2 border-amber-400 font-display font-bold text-sm">
+        🎲 Practice
+      </button>
+    </form>
+  </div>
+
+  <!-- =========================================================================
+       APPLICATION SCRIPT
+       ========================================================================= -->
+  <script>
+    'use strict';
+
+    /* =========================================================================
+       1. GAME DATA — ROOMS (Strictly All Lowercase) & FAMILY MEMBERS
+       ========================================================================= */
+    const ROOMS = [
+      { id: 'kitchen',     name: 'kitchen',     zone: 'interior', icon: '🍳', doorClass: 'door-interior' },
+      { id: 'living_room', name: 'living room', zone: 'interior', icon: '🛋️', doorClass: 'door-interior' },
+      { id: 'bedroom',     name: 'bedroom',     zone: 'interior', icon: '🛏️', doorClass: 'door-interior' },
+      { id: 'bathroom',    name: 'bathroom',    zone: 'interior', icon: '🛁', doorClass: 'door-interior' },
+      { id: 'dining_room', name: 'dining room', zone: 'interior', icon: '🍽️', doorClass: 'door-interior' },
+      { id: 'study',       name: 'study',       zone: 'interior', icon: '📚', doorClass: 'door-interior' },
+      { id: 'garage',      name: 'garage',      zone: 'garage',   icon: '🚗', doorClass: 'door-garage'   },
+      { id: 'yard',        name: 'yard',        zone: 'yard',     icon: '🌳', doorClass: 'door-yard'     }
+    ];
+
+    const FAMILY_MEMBERS = [
+      { id: 'mom',     firstName: 'Sarah',  roleLabel: 'your mother',      pronoun: 'She', verb: 'is' },
+      { id: 'dad',     firstName: 'David',  roleLabel: 'your father',      pronoun: 'He',  verb: 'is' },
+      { id: 'grandpa', firstName: 'George', roleLabel: 'your grandfather', pronoun: 'He',  verb: 'is' },
+      { id: 'grandma', firstName: 'Rose',   roleLabel: 'your grandmother', pronoun: 'She', verb: 'is' },
+      { id: 'brother', firstName: 'Sam',    roleLabel: 'your brother',     pronoun: 'He',  verb: 'is' },
+      { id: 'sister',  firstName: 'Lily',   roleLabel: 'your sister',      pronoun: 'She', verb: 'is' }
+    ];
+
+    const PRONOUN_COMBOS = [
+      { pronoun: 'He',   verb: 'is'  },
+      { pronoun: 'She',  verb: 'is'  },
+      { pronoun: 'They', verb: 'are' }
+    ];
+
+    /* =========================================================================
+       2. CUSTOM STORYBOOK INLINE SVG ILLUSTRATIONS (ROOMS & CHARACTERS)
+       ========================================================================= */
+    function getRoomSVG(roomId) {
+      switch (roomId) {
+        case 'kitchen':
+          return `
+            <svg viewBox="0 0 320 220" preserveAspectRatio="xMidYMid slice" class="w-full h-full block" aria-hidden="true">
+              <rect width="320" height="162" fill="#fef3c7" />
+              <rect y="162" width="320" height="58" fill="#fde68a" />
+              <!-- Subtle tile wall lines -->
+              <path d="M0 100 H320 M0 120 H320 M40 86 V140 M80 86 V140 M120 86 V140 M160 86 V140 M200 86 V140" stroke="#fcd34d" stroke-width="1.5" opacity="0.55" />
+              <!-- Window -->
+              <rect x="116" y="18" width="84" height="56" rx="8" fill="#bae6fd" stroke="#92400e" stroke-width="4" />
+              <line x1="158" y1="18" x2="158" y2="74" stroke="#92400e" stroke-width="3" />
+              <line x1="116" y1="46" x2="200" y2="46" stroke="#92400e" stroke-width="3" />
+              <circle cx="178" cy="33" r="8" fill="#fde047" />
+              <!-- Upper cabinets -->
+              <rect x="16" y="16" width="82" height="54" rx="6" fill="#2dd4bf" stroke="#0f766e" stroke-width="3" />
+              <line x1="57" y1="16" x2="57" y2="70" stroke="#0f766e" stroke-width="2.5" />
+              <circle cx="49" cy="48" r="3" fill="#fef08a" />
+              <circle cx="65" cy="48" r="3" fill="#fef08a" />
+              <!-- Lower counter & stove -->
+              <rect x="12" y="114" width="212" height="12" rx="4" fill="#b45309" />
+              <rect x="16" y="126" width="204" height="54" rx="4" fill="#14b8a6" stroke="#0f766e" stroke-width="3" />
+              <rect x="124" y="126" width="66" height="54" fill="#f1f5f9" stroke="#64748b" stroke-width="2.5" />
+              <rect x="134" y="142" width="46" height="28" rx="4" fill="#334155" />
+              <!-- Steaming pot -->
+              <rect x="138" y="96" width="38" height="18" rx="4" fill="#ef4444" stroke="#991b1b" stroke-width="2.5" />
+              <rect x="135" y="92" width="44" height="5" rx="2.5" fill="#dc2626" />
+              <path d="M149 86 Q146 79 151 74 M162 86 Q165 78 160 72" stroke="#ffffff" stroke-width="3" stroke-linecap="round" fill="none" />
+              <!-- Fridge -->
+              <rect x="234" y="28" width="72" height="152" rx="10" fill="#e2e8f0" stroke="#64748b" stroke-width="3" />
+              <line x1="234" y1="84" x2="306" y2="84" stroke="#94a3b8" stroke-width="3" />
+              <rect x="245" y="48" width="6" height="24" rx="3" fill="#64748b" />
+              <rect x="245" y="98" width="6" height="36" rx="3" fill="#64748b" />
+              <!-- Floor checker tint -->
+              <rect x="0" y="180" width="320" height="40" fill="#f59e0b" opacity="0.24" />
+            </svg>`;
+
+        case 'living_room':
+          return `
+            <svg viewBox="0 0 320 220" preserveAspectRatio="xMidYMid slice" class="w-full h-full block" aria-hidden="true">
+              <rect width="320" height="156" fill="#ecfccb" />
+              <rect y="156" width="320" height="64" fill="#d97706" opacity="0.45" />
+              <!-- Oval cozy rug -->
+              <ellipse cx="160" cy="188" rx="115" ry="24" fill="#fed7aa" stroke="#ea580c" stroke-width="4" />
+              <!-- Framed artwork -->
+              <rect x="108" y="20" width="104" height="54" rx="6" fill="#fffbeb" stroke="#78350f" stroke-width="4" />
+              <polygon points="118,66 146,34 170,66" fill="#60a5fa" />
+              <polygon points="154,66 180,40 202,66" fill="#34d399" />
+              <circle cx="186" cy="33" r="6" fill="#facc15" />
+              <!-- Floor lamp -->
+              <line x1="48" y1="74" x2="48" y2="168" stroke="#78350f" stroke-width="5" />
+              <ellipse cx="48" cy="170" rx="18" ry="6" fill="#78350f" />
+              <polygon points="26,76 70,76 60,40 36,40" fill="#fde047" stroke="#ca8a04" stroke-width="3" />
+              <!-- Cozy sofa -->
+              <rect x="76" y="102" width="168" height="48" rx="14" fill="#3b82f6" stroke="#1d4ed8" stroke-width="3" />
+              <rect x="64" y="118" width="24" height="44" rx="10" fill="#2563eb" stroke="#1d4ed8" stroke-width="3" />
+              <rect x="232" y="118" width="24" height="44" rx="10" fill="#2563eb" stroke="#1d4ed8" stroke-width="3" />
+              <rect x="82" y="134" width="156" height="28" rx="8" fill="#60a5fa" stroke="#1d4ed8" stroke-width="2.5" />
+              <!-- Cushions -->
+              <rect x="94" y="112" width="28" height="22" rx="6" fill="#fbbf24" transform="rotate(-8 108 123)" />
+              <rect x="198" y="112" width="28" height="22" rx="6" fill="#fb7185" transform="rotate(8 212 123)" />
+              <!-- Potted plant -->
+              <polygon points="268,142 300,142 294,174 274,174" fill="#c2410c" stroke="#7c2d12" stroke-width="2.5" />
+              <ellipse cx="284" cy="120" rx="16" ry="24" fill="#16a34a" />
+              <ellipse cx="270" cy="128" rx="14" ry="12" fill="#22c55e" />
+              <ellipse cx="298" cy="128" rx="14" ry="12" fill="#22c55e" />
+            </svg>`;
+
+        case 'bedroom':
+          return `
+            <svg viewBox="0 0 320 220" preserveAspectRatio="xMidYMid slice" class="w-full h-full block" aria-hidden="true">
+              <rect width="320" height="158" fill="#ede9fe" />
+              <rect y="158" width="320" height="62" fill="#ddd6fe" />
+              <!-- Soft rug -->
+              <rect x="64" y="176" width="192" height="30" rx="15" fill="#fbcfe8" stroke="#ec4899" stroke-width="3" />
+              <!-- Night sky window -->
+              <rect x="24" y="22" width="76" height="68" rx="8" fill="#312e81" stroke="#6d28d9" stroke-width="4" />
+              <circle cx="52" cy="48" r="11" fill="#fde047" />
+              <circle cx="58" cy="45" r="9" fill="#312e81" />
+              <circle cx="80" cy="40" r="2.5" fill="#fff" />
+              <circle cx="74" cy="64" r="2" fill="#fff" />
+              <circle cx="44" cy="70" r="2" fill="#fff" />
+              <!-- Bed headboard -->
+              <rect x="108" y="74" width="186" height="62" rx="14" fill="#a855f7" stroke="#6b21a8" stroke-width="3.5" />
+              <!-- Pillows -->
+              <rect x="124" y="92" width="66" height="30" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="2.5" />
+              <rect x="210" y="92" width="66" height="30" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="2.5" />
+              <!-- Quilt & frame -->
+              <rect x="100" y="116" width="202" height="58" rx="12" fill="#f472b6" stroke="#be185d" stroke-width="3" />
+              <rect x="100" y="116" width="202" height="18" rx="6" fill="#fbcfe8" />
+              <!-- Nightstand & lamp -->
+              <rect x="28" y="128" width="54" height="48" rx="6" fill="#d97706" stroke="#78350f" stroke-width="3" />
+              <circle cx="55" cy="146" r="3" fill="#fef08a" />
+              <rect x="51" y="114" width="8" height="14" fill="#78350f" />
+              <polygon points="36,115 74,115 65,92 45,92" fill="#fef08a" stroke="#eab308" stroke-width="2.5" />
+            </svg>`;
+
+        case 'bathroom':
+          return `
+            <svg viewBox="0 0 320 220" preserveAspectRatio="xMidYMid slice" class="w-full h-full block" aria-hidden="true">
+              <rect width="320" height="158" fill="#cffafe" />
+              <path d="M0 40 H320 M0 80 H320 M0 120 H320 M64 0 V158 M128 0 V158 M192 0 V158 M256 0 V158" stroke="#67e8f9" stroke-width="1.5" opacity="0.6" />
+              <rect y="158" width="320" height="62" fill="#bae6fd" />
+              <!-- Oval mirror -->
+              <ellipse cx="64" cy="60" rx="28" ry="34" fill="#e0f2fe" stroke="#0284c7" stroke-width="4" />
+              <path d="M50 48 L64 36 M48 64 L72 44" stroke="#ffffff" stroke-width="4" stroke-linecap="round" opacity="0.85" />
+              <!-- Sink -->
+              <rect x="34" y="112" width="60" height="16" rx="8" fill="#ffffff" stroke="#0284c7" stroke-width="3" />
+              <rect x="55" y="128" width="18" height="48" rx="4" fill="#f8fafc" stroke="#0284c7" stroke-width="2.5" />
+              <!-- Fluffy towel -->
+              <line x1="112" y1="68" x2="152" y2="68" stroke="#475569" stroke-width="4" stroke-linecap="round" />
+              <rect x="118" y="68" width="28" height="44" rx="5" fill="#fb7185" stroke="#e11d48" stroke-width="2.5" />
+              <!-- Bathtub bubbles -->
+              <circle cx="192" cy="112" r="14" fill="#ffffff" />
+              <circle cx="216" cy="106" r="16" fill="#ffffff" />
+              <circle cx="244" cy="108" r="15" fill="#ffffff" />
+              <circle cx="268" cy="114" r="13" fill="#ffffff" />
+              <circle cx="226" cy="74" r="7" fill="#ffffff" opacity="0.8" />
+              <circle cx="252" cy="56" r="5" fill="#ffffff" opacity="0.75" />
+              <!-- Rubber duck -->
+              <ellipse cx="222" cy="106" rx="11" ry="8" fill="#facc15" />
+              <circle cx="230" cy="96" r="7" fill="#facc15" />
+              <polygon points="236,96 243,99 236,101" fill="#f97316" />
+              <!-- Tub body -->
+              <path d="M164 118 H300 V142 C300 166 282 178 258 178 H206 C182 178 164 166 164 142 Z" fill="#ffffff" stroke="#0284c7" stroke-width="4" />
+              <rect x="158" y="112" width="148" height="10" rx="5" fill="#f0f9ff" stroke="#0284c7" stroke-width="3" />
+            </svg>`;
+
+        case 'dining_room':
+          return `
+            <svg viewBox="0 0 320 220" preserveAspectRatio="xMidYMid slice" class="w-full h-full block" aria-hidden="true">
+              <rect width="320" height="156" fill="#ffedd5" />
+              <rect y="156" width="320" height="64" fill="#fed7aa" />
+              <!-- Hanging lamp -->
+              <line x1="160" y1="0" x2="160" y2="34" stroke="#78350f" stroke-width="3.5" />
+              <path d="M126 56 C126 36 194 36 194 56 Z" fill="#fbbf24" stroke="#b45309" stroke-width="3" />
+              <circle cx="160" cy="59" r="7" fill="#fef08a" />
+              <!-- Arched window -->
+              <path d="M40 94 V48 A28 28 0 0 1 96 48 V94 Z" fill="#bae6fd" stroke="#9a3412" stroke-width="4" />
+              <path d="M224 94 V48 A28 28 0 0 1 280 48 V94 Z" fill="#bae6fd" stroke="#9a3412" stroke-width="4" />
+              <!-- Side chairs -->
+              <rect x="44" y="104" width="22" height="72" rx="6" fill="#9a3412" />
+              <rect x="44" y="138" width="46" height="14" rx="5" fill="#ea580c" />
+              <rect x="254" y="104" width="22" height="72" rx="6" fill="#9a3412" />
+              <rect x="230" y="138" width="46" height="14" rx="5" fill="#ea580c" />
+              <!-- Dining table -->
+              <rect x="78" y="122" width="164" height="18" rx="6" fill="#b45309" stroke="#78350f" stroke-width="3" />
+              <rect x="96" y="140" width="14" height="48" rx="3" fill="#78350f" />
+              <rect x="210" y="140" width="14" height="48" rx="3" fill="#78350f" />
+              <!-- Fruit bowl centerpiece -->
+              <circle cx="149" cy="109" r="8" fill="#ef4444" />
+              <circle cx="162" cy="106" r="8" fill="#facc15" />
+              <circle cx="173" cy="110" r="8" fill="#22c55e" />
+              <path d="M138 112 H182 C178 124 142 124 138 112 Z" fill="#ffffff" stroke="#0f766e" stroke-width="2.5" />
+            </svg>`;
+
+        case 'study':
+          return `
+            <svg viewBox="0 0 320 220" preserveAspectRatio="xMidYMid slice" class="w-full h-full block" aria-hidden="true">
+              <rect width="320" height="156" fill="#e0e7ff" />
+              <rect y="118" width="320" height="40" fill="#c7d2fe" />
+              <rect y="156" width="320" height="64" fill="#a5b4fc" opacity="0.55" />
+              <!-- Tall colorful bookshelf -->
+              <rect x="18" y="16" width="96" height="156" rx="6" fill="#92400e" stroke="#451a03" stroke-width="3.5" />
+              <rect x="26" y="26" width="80" height="34" fill="#fef3c7" />
+              <rect x="26" y="70" width="80" height="34" fill="#fef3c7" />
+              <rect x="26" y="114" width="80" height="34" fill="#fef3c7" />
+              <!-- Books row 1 -->
+              <rect x="30" y="34" width="12" height="26" rx="2" fill="#ef4444" />
+              <rect x="44" y="30" width="14" height="30" rx="2" fill="#3b82f6" />
+              <rect x="60" y="36" width="12" height="24" rx="2" fill="#10b981" />
+              <rect x="74" y="31" width="14" height="29" rx="2" fill="#f59e0b" />
+              <rect x="90" y="37" width="12" height="23" rx="2" fill="#a855f7" />
+              <!-- Books row 2 -->
+              <rect x="30" y="76" width="14" height="28" rx="2" fill="#ec4899" />
+              <rect x="46" y="80" width="12" height="24" rx="2" fill="#06b6d4" />
+              <rect x="60" y="74" width="15" height="30" rx="2" fill="#eab308" />
+              <rect x="78" y="79" width="16" height="25" rx="2" fill="#22c55e" />
+              <!-- Desk -->
+              <rect x="136" y="118" width="166" height="14" rx="5" fill="#b45309" stroke="#78350f" stroke-width="3" />
+              <rect x="148" y="132" width="14" height="50" fill="#78350f" />
+              <rect x="242" y="132" width="48" height="50" rx="4" fill="#d97706" stroke="#78350f" stroke-width="2.5" />
+              <!-- Laptop -->
+              <rect x="172" y="82" width="60" height="36" rx="5" fill="#334155" stroke="#0f172a" stroke-width="2.5" />
+              <rect x="178" y="88" width="48" height="24" rx="2" fill="#38bdf8" />
+              <rect x="164" y="115" width="76" height="5" rx="2" fill="#64748b" />
+              <!-- Desk lamp -->
+              <path d="M270 118 L278 90 L260 76" stroke="#047857" stroke-width="4" fill="none" stroke-linecap="round" />
+              <polygon points="246,82 268,68 274,80" fill="#10b981" stroke="#065f46" stroke-width="2" />
+            </svg>`;
+
+        case 'garage':
+          return `
+            <svg viewBox="0 0 320 220" preserveAspectRatio="xMidYMid slice" class="w-full h-full block" aria-hidden="true">
+              <rect width="320" height="156" fill="#e2e8f0" />
+              <rect y="156" width="320" height="64" fill="#94a3b8" />
+              <!-- Shelving unit -->
+              <rect x="22" y="26" width="94" height="96" fill="none" stroke="#475569" stroke-width="5" />
+              <line x1="22" y1="58" x2="116" y2="58" stroke="#475569" stroke-width="4" />
+              <line x1="22" y1="90" x2="116" y2="90" stroke="#475569" stroke-width="4" />
+              <rect x="34" y="38" width="24" height="18" rx="3" fill="#ef4444" />
+              <rect x="68" y="34" width="28" height="22" rx="3" fill="#3b82f6" />
+              <rect x="38" y="68" width="34" height="20" rx="3" fill="#f59e0b" />
+              <!-- Tool pegboard -->
+              <rect x="150" y="26" width="142" height="58" rx="6" fill="#cbd5e1" stroke="#64748b" stroke-width="3" />
+              <rect x="176" y="40" width="8" height="32" rx="3" fill="#475569" />
+              <rect x="166" y="36" width="28" height="10" rx="3" fill="#ef4444" />
+              <rect x="218" y="38" width="9" height="34" rx="4" fill="#64748b" />
+              <rect x="252" y="42" width="10" height="30" rx="3" fill="#eab308" />
+              <!-- Cheerful red car -->
+              <path d="M70 156 L92 114 C98 104 108 100 120 100 H208 C222 100 232 104 238 114 L258 156 Z" fill="#ef4444" stroke="#991b1b" stroke-width="3.5" />
+              <path d="M104 116 L118 106 H158 V128 H96 Z" fill="#bae6fd" />
+              <path d="M168 106 H208 L224 116 L230 128 H168 Z" fill="#bae6fd" />
+              <rect x="52" y="128" width="224" height="40" rx="16" fill="#ef4444" stroke="#991b1b" stroke-width="3.5" />
+              <circle cx="62" cy="148" r="7" fill="#fef08a" />
+              <circle cx="266" cy="148" r="7" fill="#fde047" />
+              <!-- Wheels -->
+              <circle cx="106" cy="170" r="22" fill="#1e293b" />
+              <circle cx="106" cy="170" r="10" fill="#cbd5e1" />
+              <circle cx="222" cy="170" r="22" fill="#1e293b" />
+              <circle cx="222" cy="170" r="10" fill="#cbd5e1" />
+            </svg>`;
+
+        case 'yard':
+        default:
+          return `
+            <svg viewBox="0 0 320 220" preserveAspectRatio="xMidYMid slice" class="w-full h-full block" aria-hidden="true">
+              <rect width="320" height="132" fill="#7dd3fc" />
+              <!-- Sun -->
+              <circle cx="264" cy="44" r="26" fill="#fde047" stroke="#facc15" stroke-width="5" />
+              <!-- Fluffy cloud -->
+              <g fill="#ffffff" opacity="0.95">
+                <circle cx="68" cy="44" r="16" />
+                <circle cx="90" cy="36" r="20" />
+                <circle cx="114" cy="44" r="15" />
+              </g>
+              <!-- White picket fence -->
+              <g fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5">
+                <rect x="0" y="106" width="320" height="8" />
+                <rect x="10" y="88" width="18" height="46" rx="4" />
+                <rect x="42" y="88" width="18" height="46" rx="4" />
+                <rect x="74" y="88" width="18" height="46" rx="4" />
+                <rect x="106" y="88" width="18" height="46" rx="4" />
+                <rect x="138" y="88" width="18" height="46" rx="4" />
+                <rect x="170" y="88" width="18" height="46" rx="4" />
+                <rect x="202" y="88" width="18" height="46" rx="4" />
+                <rect x="234" y="88" width="18" height="46" rx="4" />
+                <rect x="266" y="88" width="18" height="46" rx="4" />
+                <rect x="298" y="88" width="18" height="46" rx="4" />
+              </g>
+              <!-- Rolling green lawn -->
+              <ellipse cx="100" cy="176" rx="160" ry="62" fill="#4ade80" />
+              <ellipse cx="240" cy="182" rx="150" ry="58" fill="#22c55e" />
+              <!-- Apple tree -->
+              <rect x="46" y="92" width="24" height="72" rx="6" fill="#92400e" />
+              <circle cx="58" cy="70" r="36" fill="#16a34a" />
+              <circle cx="34" cy="84" r="24" fill="#22c55e" />
+              <circle cx="82" cy="82" r="24" fill="#22c55e" />
+              <circle cx="44" cy="68" r="6" fill="#ef4444" />
+              <circle cx="72" cy="78" r="6" fill="#ef4444" />
+              <circle cx="62" cy="52" r="5.5" fill="#ef4444" />
+              <!-- Blooming daisies -->
+              <g>
+                <circle cx="222" cy="176" r="7" fill="#ffffff" />
+                <circle cx="222" cy="176" r="3.5" fill="#facc15" />
+                <circle cx="268" cy="166" r="7" fill="#fbcfe8" />
+                <circle cx="268" cy="166" r="3.5" fill="#facc15" />
+                <circle cx="118" cy="186" r="6.5" fill="#fef08a" />
+                <circle cx="118" cy="186" r="3" fill="#f97316" />
+              </g>
+            </svg>`;
+      }
+    }
+
+    function getCharacterSVG(memberId) {
+      switch (memberId) {
+        case 'mom':
+          return `
+            <svg viewBox="0 0 120 120" class="w-full h-full drop-shadow-md" aria-hidden="true">
+              <circle cx="60" cy="60" r="56" fill="#fff1f2" stroke="#ffffff" stroke-width="5" />
+              <path d="M26 70 C24 30 96 30 94 70 L90 92 H30 Z" fill="#7c2d12" />
+              <path d="M28 112 C32 86 88 86 92 112 Z" fill="#f43f5e" />
+              <circle cx="60" cy="59" r="26" fill="#fed7aa" />
+              <path d="M33 56 C38 30 82 30 87 56 C76 44 44 44 33 56 Z" fill="#7c2d12" />
+              <circle cx="33" cy="67" r="4" fill="#ffffff" />
+              <circle cx="87" cy="67" r="4" fill="#ffffff" />
+              <circle cx="50" cy="59" r="3.5" fill="#1e293b" />
+              <circle cx="70" cy="59" r="3.5" fill="#1e293b" />
+              <circle cx="43" cy="66" r="4.5" fill="#fda4af" opacity="0.7" />
+              <circle cx="77" cy="66" r="4.5" fill="#fda4af" opacity="0.7" />
+              <path d="M50 70 Q60 79 70 70" stroke="#9f1239" stroke-width="3.2" stroke-linecap="round" fill="none" />
+            </svg>`;
+
+        case 'dad':
+          return `
+            <svg viewBox="0 0 120 120" class="w-full h-full drop-shadow-md" aria-hidden="true">
+              <circle cx="60" cy="60" r="56" fill="#e0f2fe" stroke="#ffffff" stroke-width="5" />
+              <path d="M26 112 C30 85 90 85 94 112 Z" fill="#0284c7" />
+              <polygon points="55,89 65,89 63,112 57,112" fill="#f59e0b" />
+              <circle cx="60" cy="59" r="27" fill="#fdba74" />
+              <path d="M32 54 C32 27 88 25 88 54 C76 41 44 41 32 54 Z" fill="#3f2305" />
+              <path d="M38 66 C42 87 78 87 82 66 C74 75 46 75 38 66 Z" fill="#78350f" opacity="0.32" />
+              <circle cx="50" cy="58" r="3.5" fill="#1e293b" />
+              <circle cx="70" cy="58" r="3.5" fill="#1e293b" />
+              <path d="M49 69 Q60 79 71 69" stroke="#7c2d12" stroke-width="3.2" stroke-linecap="round" fill="none" />
+            </svg>`;
+
+        case 'grandpa':
+          return `
+            <svg viewBox="0 0 120 120" class="w-full h-full drop-shadow-md" aria-hidden="true">
+              <circle cx="60" cy="60" r="56" fill="#ecfdf5" stroke="#ffffff" stroke-width="5" />
+              <path d="M26 112 C30 85 90 85 94 112 Z" fill="#059669" />
+              <polygon points="52,88 68,88 60,104" fill="#ffffff" />
+              <circle cx="32" cy="55" r="10" fill="#e2e8f0" />
+              <circle cx="88" cy="55" r="10" fill="#e2e8f0" />
+              <circle cx="60" cy="59" r="26" fill="#fed7aa" />
+              <!-- Round glasses -->
+              <circle cx="49" cy="58" r="9" fill="#ffffff" fill-opacity="0.55" stroke="#334155" stroke-width="2.8" />
+              <circle cx="71" cy="58" r="9" fill="#ffffff" fill-opacity="0.55" stroke="#334155" stroke-width="2.8" />
+              <line x1="58" y1="58" x2="62" y2="58" stroke="#334155" stroke-width="2.8" />
+              <circle cx="49" cy="58" r="3" fill="#1e293b" />
+              <circle cx="71" cy="58" r="3" fill="#1e293b" />
+              <!-- Mustache -->
+              <path d="M44 71 Q52 63 60 69 Q68 63 76 71 Q68 74 60 72 Q52 74 44 71 Z" fill="#e2e8f0" />
+              <path d="M52 75 Q60 81 68 75" stroke="#9a3412" stroke-width="2.6" stroke-linecap="round" fill="none" />
+            </svg>`;
+
+        case 'grandma':
+          return `
+            <svg viewBox="0 0 120 120" class="w-full h-full drop-shadow-md" aria-hidden="true">
+              <circle cx="60" cy="60" r="56" fill="#faf5ff" stroke="#ffffff" stroke-width="5" />
+              <circle cx="60" cy="24" r="16" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="2" />
+              <rect x="48" y="29" width="24" height="5" rx="2.5" fill="#a855f7" />
+              <path d="M26 112 C30 85 90 85 94 112 Z" fill="#9333ea" />
+              <!-- Pearl necklace -->
+              <g fill="#ffffff">
+                <circle cx="47" cy="91" r="3.2" />
+                <circle cx="53.5" cy="94" r="3.2" />
+                <circle cx="60" cy="95" r="3.2" />
+                <circle cx="66.5" cy="94" r="3.2" />
+                <circle cx="73" cy="91" r="3.2" />
+              </g>
+              <circle cx="60" cy="60" r="26" fill="#fed7aa" />
+              <path d="M32 58 C34 30 86 30 88 58 C76 42 44 42 32 58 Z" fill="#f1f5f9" />
+              <circle cx="49" cy="60" r="8.5" fill="#ffffff" fill-opacity="0.5" stroke="#7e22ce" stroke-width="2.5" />
+              <circle cx="71" cy="60" r="8.5" fill="#ffffff" fill-opacity="0.5" stroke="#7e22ce" stroke-width="2.5" />
+              <line x1="57.5" y1="60" x2="62.5" y2="60" stroke="#7e22ce" stroke-width="2.5" />
+              <circle cx="49" cy="60" r="2.9" fill="#1e293b" />
+              <circle cx="71" cy="60" r="2.9" fill="#1e293b" />
+              <circle cx="42" cy="68" r="4" fill="#f9a8d4" opacity="0.7" />
+              <circle cx="78" cy="68" r="4" fill="#f9a8d4" opacity="0.7" />
+              <path d="M50 72 Q60 80 70 72" stroke="#9f1239" stroke-width="3" stroke-linecap="round" fill="none" />
+            </svg>`;
+
+        case 'brother':
+          return `
+            <svg viewBox="0 0 120 120" class="w-full h-full drop-shadow-md" aria-hidden="true">
+              <circle cx="60" cy="60" r="56" fill="#fff7ed" stroke="#ffffff" stroke-width="5" />
+              <path d="M30 112 C34 88 86 88 90 112 Z" fill="#2563eb" />
+              <rect x="38" y="99" width="44" height="5" rx="2.5" fill="#93c5fd" />
+              <circle cx="60" cy="63" r="24" fill="#fed7aa" />
+              <!-- Playful baseball cap -->
+              <path d="M35 56 C35 33 85 33 85 56 Z" fill="#f97316" />
+              <path d="M56 50 H96 C98 56 88 58 56 56 Z" fill="#ea580c" />
+              <circle cx="51" cy="64" r="3.4" fill="#1e293b" />
+              <circle cx="69" cy="64" r="3.4" fill="#1e293b" />
+              <path d="M49 74 Q60 84 71 74 Z" fill="#ffffff" stroke="#9a3412" stroke-width="2.4" stroke-linejoin="round" />
+            </svg>`;
+
+        case 'sister':
+        default:
+          return `
+            <svg viewBox="0 0 120 120" class="w-full h-full drop-shadow-md" aria-hidden="true">
+              <circle cx="60" cy="60" r="56" fill="#fefce8" stroke="#ffffff" stroke-width="5" />
+              <!-- Pigtails -->
+              <circle cx="28" cy="60" r="14" fill="#451a03" />
+              <circle cx="92" cy="60" r="14" fill="#451a03" />
+              <circle cx="36" cy="50" r="6" fill="#facc15" />
+              <circle cx="84" cy="50" r="6" fill="#facc15" />
+              <path d="M30 112 C34 88 86 88 90 112 Z" fill="#ec4899" />
+              <circle cx="60" cy="62" r="24" fill="#fed7aa" />
+              <path d="M35 58 C38 34 82 34 85 58 C72 47 48 47 35 58 Z" fill="#451a03" />
+              <circle cx="51" cy="63" r="3.4" fill="#1e293b" />
+              <circle cx="69" cy="63" r="3.4" fill="#1e293b" />
+              <circle cx="43" cy="70" r="4.2" fill="#fda4af" opacity="0.75" />
+              <circle cx="77" cy="70" r="4.2" fill="#fda4af" opacity="0.75" />
+              <path d="M50 74 Q60 83 70 74" stroke="#9f1239" stroke-width="3.2" stroke-linecap="round" fill="none" />
+            </svg>`;
+      }
+    }
+
+    /* =========================================================================
+       3. APPLICATION STATE & LIVE SYNC TRANSPORTS
+       ========================================================================= */
+    const state = {
+      // Classroom settings
+      peopleCount: 1,                 // 1 or 2 max (2 sit together in the same room)
+      roomCountSetting: 'random',     // 'random' (3-8) or integer 2..8
+      muted: false,
+      speakingRole: null,             // 'question' | 'answer' | null
+
+      // Round stats
+      score: 0,
+      round: 0,
+      streak: 0,
+      puzzleId: '',
+      roundPin: '000',
+
+      // Current generated house
+      activeRooms: [],
+      targetRoomId: '',
+      targetMembers: [],              // [{ ...member, spokenRef: firstName | roleLabel }]
+      checkedRoomIds: new Set(),      // Room doors currently open
+      revealedWordRoomIds: new Set(), // Rooms whose lowercase word label is shown
+      hiddenDoorLabelIds: new Set(),  // Closed doors whose room-name badge was manually hidden
+      roundWon: false,
+
+      // Bottom unscramble state
+      scrambleType: 'words',          // 'words' (sentence) | 'letters' (room spelling)
+      scramble: null,
+
+      // Student QR & classroom sharing
+      sessionCode: '',
+      customBaseUrl: '',
+      qrOpenedOnce: false,
+      lastQrText: '',
+      studentWordAlwaysVisible: false,
+      studentSubmissions: [],
+
+      // Student iPad mode
+      isStudentMode: false,
+      isStudentPreview: false,
+      studentLiveViaChannel: false,
+      studentId: '',
+      studentName: '',
+      studentScore: 0,
+      studentStreak: 0,
+      studentPuzzleMeta: null,
+      studentScramble: null,
+      studentSolvedPuzzleIds: new Set(),
+      studentStatusMessage: ''
+    };
+
+    // Optional Firebase Firestore transport (auto-enabled only if host injects config)
+    const fb = {
+      ready: false,
+      app: null,
+      auth: null,
+      db: null,
+      user: null,
+      mods: null,
+      appId: (typeof window.__app_id !== 'undefined' && window.__app_id)
+        ? String(window.__app_id)
+        : 'parts-of-the-house-game',
+      unsubSession: null,
+      unsubSubmissions: null
+    };
+
+    // Active cross-device transport ('connecting' | 'firebase' | 'peer' | 'ntfy' | 'offline')
+    const live = {
+      mode: 'connecting',
+      ready: false
+    };
+
+    // Zero-config Direct WebRTC Live Sync via PeerJS
+    const p2p = {
+      peer: null,
+      hostConns: new Map(),
+      studentConn: null,
+      reconnectTimer: null
+    };
+
+    // Automatic HTTPS/SSE Relay fallback via ntfy.sh (port 443)
+    const ntfy = {
+      base: 'https://ntfy.sh',
+      es: null,
+      lastSubId: ''
+    };
+
+    // Instant same-browser cross-tab sync
+    let syncChannel = null;
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        syncChannel = new BroadcastChannel('poth_classroom_sync_v2');
+      }
+    } catch (e) {
+      syncChannel = null;
+    }
+
+    let wakeLockSentinel = null;
+    async function requestScreenWakeLock() {
+      try {
+        if ('wakeLock' in navigator && document.visibilityState === 'visible') {
+          wakeLockSentinel = await navigator.wakeLock.request('screen');
+        }
+      } catch (e) {
+        // Ignore unsupported browsers or low-power mode rejections
+      }
+    }
+
+    /* =========================================================================
+       4. UTILITY HELPERS & REVERSIBLE 3-DIGIT ROUND PIN
+       ========================================================================= */
+    function escapeHTML(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function shuffle(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    function scrambleDistinct(items, textSelector) {
+      if (items.length <= 1) return [...items];
+      const original = items.map(textSelector).join('|');
+      const uniqueCount = new Set(items.map(textSelector)).size;
+      if (uniqueCount <= 1) return [...items];
+
+      let attempt = [...items];
+      for (let tries = 0; tries < 16; tries++) {
+        attempt = shuffle(items);
+        if (attempt.map(textSelector).join('|') !== original) {
+          return attempt;
+        }
+      }
+      return attempt;
+    }
+
+    function createSessionCode() {
+      const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 6; i++) {
+        code += alphabet[Math.floor(Math.random() * alphabet.length)];
+      }
+      return code;
+    }
+
+    function getTargetRoom() {
+      return ROOMS.find(r => r.id === state.targetRoomId) || null;
+    }
+
+    function getPronounAndVerb() {
+      if (state.targetMembers.length >= 2) {
+        return { pronoun: 'They', verb: 'are' };
+      }
+      const first = state.targetMembers[0];
+      if (!first) return { pronoun: 'She', verb: 'is' };
+      return { pronoun: first.pronoun, verb: first.verb };
+    }
+
+    function isTargetWordRevealed() {
+      return state.revealedWordRoomIds.has(state.targetRoomId);
+    }
+
+    // Encode round puzzle into a randomized 3-digit PIN (000..959) using invertible mod-960 affine map
+    function encodeRoundPin({ roomId, pronoun, scrambleType, roomWordRevealed }) {
+      const roomIdx = Math.max(0, ROOMS.findIndex(r => r.id === roomId));
+      const pronounIdx = Math.max(0, PRONOUN_COMBOS.findIndex(p => p.pronoun === pronoun));
+      const typeIdx = scrambleType === 'letters' ? 1 : 0;
+      const revIdx = roomWordRevealed ? 1 : 0;
+      const salt = Math.floor(Math.random() * 10);
+      const packed = (((roomIdx * 3 + pronounIdx) * 2 + typeIdx) * 2 + revIdx) * 10 + salt;
+      const pinNum = (packed * 397 + 143) % 960;
+      return String(pinNum).padStart(3, '0');
+    }
+
+    function decodeRoundPin(pinStr) {
+      const clean = String(pinStr || '').trim();
+      if (!/^\d{3}$/.test(clean)) return null;
+      const pinNum = parseInt(clean, 10);
+      if (pinNum < 0 || pinNum >= 960) return null;
+      // 133 is the modular multiplicative inverse of 397 mod 960 (133 * 397 = 52801 ≡ 1 mod 960)
+      const packed = (133 * ((pinNum - 143 + 960) % 960)) % 960;
+      const base = Math.floor(packed / 10);
+      const revIdx = base % 2;
+      const typeIdx = Math.floor(base / 2) % 2;
+      const pronounIdx = Math.floor(base / 4) % 3;
+      const roomIdx = Math.floor(base / 12);
+      const room = ROOMS[roomIdx];
+      const combo = PRONOUN_COMBOS[pronounIdx];
+      if (!room || !combo) return null;
+      return {
+        roomId: room.id,
+        roomName: room.name,
+        pronoun: combo.pronoun,
+        verb: combo.verb,
+        scrambleType: typeIdx === 1 ? 'letters' : 'words',
+        roomWordRevealed: revIdx === 1
+      };
+    }
+
+    function refreshCurrentRoundPin() {
+      const room = getTargetRoom();
+      if (!room) return;
+      const { pronoun } = getPronounAndVerb();
+      state.roundPin = encodeRoundPin({
+        roomId: room.id,
+        pronoun,
+        scrambleType: state.scrambleType,
+        roomWordRevealed: state.studentWordAlwaysVisible || isTargetWordRevealed() || state.roundWon
+      });
+      updateOfflinePinChip();
+    }
+
+    function updateOfflinePinChip() {
+      const chip = document.getElementById('offline-pin-chip');
+      const chipVal = document.getElementById('offline-pin-chip-val');
+      if (chipVal) chipVal.textContent = state.roundPin;
+      if (chip) {
+        chip.classList.toggle('hidden', live.ready || !state.qrOpenedOnce);
+      }
+    }
+
+    /* =========================================================================
+       5. WEB AUDIO SOUND EFFECTS & QUESTION-ONLY / ANSWER TTS
+       ========================================================================= */
+    let audioCtx = null;
+
+    function getAudioContext() {
+      try {
+        if (!audioCtx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (Ctx) audioCtx = new Ctx();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        return audioCtx;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function playTone(freq, duration, { type = 'sine', gain = 0.12, delay = 0 } = {}) {
+      if (state.muted) return;
+      const ctx = getAudioContext();
+      if (!ctx) return;
+      try {
+        const now = ctx.currentTime + delay;
+        const osc = ctx.createOscillator();
+        const amp = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        amp.gain.setValueAtTime(0.0001, now);
+        amp.gain.exponentialRampToValueAtTime(gain, now + 0.015);
+        amp.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        osc.connect(amp);
+        amp.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+      } catch (e) {
+        // Ignore browser audio errors
+      }
+    }
+
+    function playPopSound() {
+      playTone(540, 0.08, { type: 'triangle', gain: 0.11 });
+    }
+
+    function playDoorEmptySound() {
+      playTone(230, 0.09, { type: 'sine', gain: 0.1 });
+      playTone(180, 0.12, { type: 'sine', gain: 0.09, delay: 0.07 });
+    }
+
+    function playFoundChime() {
+      playTone(523.25, 0.14, { type: 'triangle', gain: 0.13, delay: 0 });
+      playTone(659.25, 0.14, { type: 'triangle', gain: 0.13, delay: 0.09 });
+      playTone(783.99, 0.24, { type: 'triangle', gain: 0.14, delay: 0.18 });
+    }
+
+    function playWrongBump() {
+      playTone(195, 0.16, { type: 'sawtooth', gain: 0.07, delay: 0 });
+      playTone(155, 0.22, { type: 'sawtooth', gain: 0.07, delay: 0.1 });
+    }
+
+    function playSuccessChime() {
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((n, idx) => {
+        playTone(n, idx === notes.length - 1 ? 0.38 : 0.14, {
+          type: 'triangle',
+          gain: 0.14,
+          delay: idx * 0.085
+        });
+      });
+    }
+
+    function getQuestionSpeechText() {
+      if (state.targetMembers.length === 0) return '';
+      if (state.targetMembers.length === 1) {
+        return `Where is ${state.targetMembers[0].spokenRef}?`;
+      }
+      return `Where are ${state.targetMembers[0].spokenRef} and ${state.targetMembers[1].spokenRef}?`;
+    }
+
+    function getAnswerSpeechText(pronoun, verb, roomName) {
+      return `${pronoun} ${verb} in the ${roomName}.`;
+    }
+
+    function setSpeakingUI(role) {
+      state.speakingRole = role;
+      const qIcon = document.getElementById('icon-question');
+      const qWave = document.getElementById('wave-question');
+      const aIcon = document.getElementById('icon-answer');
+      const aWave = document.getElementById('wave-answer');
+      const qBtn = document.getElementById('btn-speak-question');
+
+      if (qIcon && qWave) {
+        const active = role === 'question';
+        qIcon.classList.toggle('hidden', active);
+        qWave.classList.toggle('hidden', !active);
+        qWave.classList.toggle('inline-flex', active);
+      }
+      if (aIcon && aWave) {
+        const active = role === 'answer';
+        aIcon.classList.toggle('hidden', active);
+        aWave.classList.toggle('hidden', !active);
+        aWave.classList.toggle('inline-flex', active);
+      }
+      if (role === 'question' && qBtn) {
+        qBtn.classList.remove('autoplay-nudge');
+      }
+    }
+
+    function pickFriendlyVoice() {
+      try {
+        const voices = window.speechSynthesis?.getVoices?.() || [];
+        return (
+          voices.find(v => /^en[-_]US/i.test(v.lang) && /natural|google|samantha|aria|jenny/i.test(v.name)) ||
+          voices.find(v => /^en[-_]US/i.test(v.lang)) ||
+          voices.find(v => /^en/i.test(v.lang)) ||
+          null
+        );
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function speakText(text, { role = null, isAuto = false } = {}) {
+      if (!text || state.muted) return;
+      try {
+        if (!('speechSynthesis' in window)) return;
+        window.speechSynthesis.cancel();
+
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = 'en-US';
+        utter.rate = 0.9;
+        utter.pitch = 1.04;
+        const voice = pickFriendlyVoice();
+        if (voice) utter.voice = voice;
+
+        let started = false;
+        utter.onstart = () => {
+          started = true;
+          setSpeakingUI(role);
+        };
+        utter.onend = () => {
+          if (state.speakingRole === role) setSpeakingUI(null);
+        };
+        utter.onerror = () => {
+          if (state.speakingRole === role) setSpeakingUI(null);
+        };
+
+        window.speechSynthesis.speak(utter);
+
+        // If browser blocks autoplay on initial page load, gently nudge the Listen button
+        if (isAuto && role === 'question') {
+          setTimeout(() => {
+            if (!started && !window.speechSynthesis.speaking) {
+              document.getElementById('btn-speak-question')?.classList.add('autoplay-nudge');
+            }
+          }, 500);
+        }
+      } catch (e) {
+        setSpeakingUI(null);
+      }
+    }
+
+    function speakCurrentQuestion({ isAuto = false } = {}) {
+      const qText = getQuestionSpeechText();
+      if (!qText) return;
+      if (!isAuto && state.muted) {
+        setMuted(false);
+      }
+      speakText(qText, { role: 'question', isAuto });
+    }
+
+    function speakCurrentAnswer() {
+      const room = getTargetRoom();
+      if (!room) return;
+      if (state.muted) setMuted(false);
+      const { pronoun, verb } = getPronounAndVerb();
+      speakText(getAnswerSpeechText(pronoun, verb, room.name), { role: 'answer', isAuto: false });
+    }
+
+    function setMuted(nextMuted) {
+      state.muted = Boolean(nextMuted);
+      const label = state.muted ? '🔇' : '🔊';
+      const b1 = document.getElementById('btn-mute');
+      const b2 = document.getElementById('btn-student-mute');
+      if (b1) b1.textContent = label;
+      if (b2) b2.textContent = label;
+      if (state.muted) {
+        try { window.speechSynthesis?.cancel(); } catch (e) {}
+        setSpeakingUI(null);
+      }
+    }
+
+    /* =========================================================================
+       6. CONFETTI CELEBRATION ENGINE (Responsive Canvas)
+       ========================================================================= */
+    const confetti = {
+      canvas: null,
+      ctx: null,
+      pieces: [],
+      rafId: null
+    };
+
+    function resizeConfettiCanvas() {
+      const c = confetti.canvas;
+      if (!c) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      c.width = Math.floor(window.innerWidth * dpr);
+      c.height = Math.floor(window.innerHeight * dpr);
+      if (confetti.ctx) confetti.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function launchConfetti() {
+      if (!confetti.canvas) {
+        confetti.canvas = document.getElementById('confetti-canvas');
+        confetti.ctx = confetti.canvas?.getContext('2d') || null;
+        resizeConfettiCanvas();
+      }
+      if (!confetti.ctx) return;
+      const colors = ['#f59e0b', '#ef4444', '#10b981', '#3b82f6', '#a855f7', '#ec4899', '#facc15'];
+      const w = window.innerWidth;
+      for (let i = 0; i < 85; i++) {
+        confetti.pieces.push({
+          x: w * (0.15 + Math.random() * 0.7),
+          y: -12 - Math.random() * 60,
+          vx: (Math.random() - 0.5) * 7,
+          vy: 2.5 + Math.random() * 4.5,
+          size: 7 + Math.random() * 7,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          rot: Math.random() * Math.PI * 2,
+          vrot: (Math.random() - 0.5) * 0.25,
+          life: 1
+        });
+      }
+      if (!confetti.rafId) animateConfetti();
+    }
+
+    function animateConfetti() {
+      const ctx = confetti.ctx;
+      if (!ctx) return;
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      ctx.clearRect(0, 0, w, h);
+
+      confetti.pieces = confetti.pieces.filter(p => p.y < h + 30 && p.life > 0.02);
+      for (const p of confetti.pieces) {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.12;
+        p.rot += p.vrot;
+        if (p.y > h * 0.78) p.life -= 0.04;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.size / 2, -p.size * 0.35, p.size, p.size * 0.7);
+        ctx.restore();
+      }
+
+      if (confetti.pieces.length > 0) {
+        confetti.rafId = requestAnimationFrame(animateConfetti);
+      } else {
+        ctx.clearRect(0, 0, w, h);
+        confetti.rafId = null;
+      }
+    }
+
+    /* =========================================================================
+       7. RANDOM HOUSE GENERATOR & CUTAWAY SMARTBOARD RENDERER
+       ========================================================================= */
+    function generateNewHouse(autoSpeak = true) {
+      const desiredCount = state.roomCountSetting === 'random'
+        ? 3 + Math.floor(Math.random() * 6) // 3..8 rooms
+        : Math.max(2, Math.min(8, Number(state.roomCountSetting) || 5));
+
+      state.round += 1;
+      state.activeRooms = shuffle(ROOMS).slice(0, desiredCount);
+
+      // Pick ONE room so 1 or 2 selected family members are always together inside it
+      const chosenRoom = state.activeRooms[Math.floor(Math.random() * state.activeRooms.length)];
+      state.targetRoomId = chosenRoom.id;
+
+      // Randomly assign first name OR player-relative family role ("your mother", etc.)
+      const chosenPeople = shuffle(FAMILY_MEMBERS).slice(0, Math.max(1, Math.min(2, state.peopleCount)));
+      state.targetMembers = chosenPeople.map(member => ({
+        ...member,
+        spokenRef: Math.random() < 0.5 ? member.firstName : member.roleLabel
+      }));
+
+      // Reset round tracking
+      state.checkedRoomIds = new Set();
+      state.revealedWordRoomIds = new Set();
+      state.hiddenDoorLabelIds = new Set();
+      state.roundWon = false;
+      state.puzzleId = `r${state.round}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+
+      const { pronoun, verb } = getPronounAndVerb();
+      state.scramble = buildScrambleEntry({
+        pronoun,
+        verb,
+        roomName: chosenRoom.name,
+        scrambleType: state.scrambleType
+      });
+
+      refreshCurrentRoundPin();
+      renderToolbarState();
+      renderHouse();
+      renderScrambleSection();
+      renderStudentSubmissionsUI();
+      publishSessionToCloud();
+
+      if (autoSpeak) {
+        speakCurrentQuestion({ isAuto: true });
+      }
+    }
+
+    function renderToolbarState() {
+      const scoreEl = document.getElementById('stat-score');
+      const roundEl = document.getElementById('stat-round');
+      const streakEl = document.getElementById('stat-streak');
+      if (scoreEl) scoreEl.textContent = String(state.score);
+      if (roundEl) roundEl.textContent = String(state.round);
+      if (streakEl) streakEl.textContent = String(state.streak);
+
+      document.querySelectorAll('.people-count-btn').forEach(btn => {
+        const val = Number(btn.dataset.peopleCount);
+        const active = val === state.peopleCount;
+        btn.className = `people-count-btn btn-game px-2.5 py-1 rounded-lg font-display font-bold text-sm sm:text-base ${
+          active
+            ? 'bg-amber-900 text-white shadow-sm'
+            : 'bg-transparent text-amber-950 hover:bg-amber-200/70'
+        }`;
+      });
+
+      document.querySelectorAll('.room-count-btn').forEach(btn => {
+        const raw = btn.dataset.roomCount;
+        const active = String(state.roomCountSetting) === raw;
+        btn.className = `room-count-btn btn-game px-2 py-1 rounded-lg font-display font-bold text-xs sm:text-sm ${
+          active
+            ? 'bg-orange-600 text-white shadow-sm'
+            : 'bg-transparent text-amber-950 hover:bg-amber-200/70'
+        }`;
+      });
+
+      document.querySelectorAll('.scramble-type-btn').forEach(btn => {
+        const active = btn.dataset.scrambleType === state.scrambleType;
+        btn.className = `scramble-type-btn btn-game px-2.5 py-0.5 rounded-lg font-display font-bold text-xs sm:text-sm ${
+          active
+            ? 'bg-amber-900 text-white shadow-sm'
+            : 'bg-transparent text-amber-950 hover:bg-amber-200/70'
+        }`;
+      });
+    }
+
+    function createRoomCardHTML(room) {
+      const isOpen = state.checkedRoomIds.has(room.id);
+      const isWordShown = state.revealedWordRoomIds.has(room.id);
+      const showDoorName = !state.hiddenDoorLabelIds.has(room.id);
+      const isTarget = room.id === state.targetRoomId;
+      const isTwoPeople = state.targetMembers.length >= 2;
+
+      const borderTone = isOpen && isTarget
+        ? 'border-emerald-500 ring-4 ring-emerald-300/75'
+        : isOpen
+          ? 'border-amber-700/70'
+          : 'border-amber-900/60';
+
+      // Family member(s) revealed inside the target room with SOLID dark readable labels
+      const charactersHTML = isTarget ? `
+        <div class="absolute inset-x-1 top-6 bottom-9 z-10 flex items-center justify-center ${isTwoPeople ? 'gap-2 sm:gap-3' : ''} pointer-events-none">
+          ${state.targetMembers.map(member => `
+            <div class="${isOpen ? 'char-pop' : 'opacity-0'} flex flex-col items-center justify-center h-full min-w-0 max-w-[${isTwoPeople ? '49%' : '86%'}]">
+              <div class="${isTwoPeople ? 'w-14 h-14 sm:w-20 sm:h-20 lg:w-24 lg:h-24' : 'w-16 h-16 sm:w-24 sm:h-24 lg:w-28 lg:h-28'} shrink-0 max-h-[68%] aspect-square">
+                ${getCharacterSVG(member.id)}
+              </div>
+              <div class="mt-0.5 px-2.5 py-0.5 rounded-xl bg-amber-950 border-2 border-amber-300 shadow-lg text-center leading-tight max-w-full">
+                <div class="font-display font-bold ${isTwoPeople ? 'text-xs sm:text-sm lg:text-base' : 'text-sm sm:text-lg lg:text-xl'} text-white truncate">
+                  ${escapeHTML(member.firstName)}
+                </div>
+                <div class="font-body font-extrabold ${isTwoPeople ? 'text-[10px] sm:text-xs' : 'text-[11px] sm:text-xs lg:text-sm'} text-amber-300 truncate">
+                  ${escapeHTML(member.roleLabel)}
+                </div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      ` : '';
+
+      // Direct Hide button on top-right of open room card
+      const hideDoorBtnHTML = isOpen ? `
+        <button type="button" data-room-hide="${room.id}" title="Close and hide this room"
+          class="room-hide-btn btn-game absolute top-1.5 right-1.5 z-30 px-2.5 py-0.5 rounded-xl bg-amber-950 hover:bg-amber-900 text-amber-100 border-2 border-amber-300 font-display font-bold text-xs sm:text-sm shadow-md flex items-center gap-1">
+          <span>🙈</span>
+          <span>Hide</span>
+        </button>
+      ` : '';
+
+      // Direct lowercase room-word Show/Hide toggle pill at bottom of open room card
+      const wordLabelBtnHTML = isOpen ? `
+        <button type="button" data-room-word-toggle="${room.id}" title="Show or hide room name"
+          class="room-word-toggle-btn btn-game absolute bottom-1.5 left-1/2 -translate-x-1/2 z-30 max-w-[94%] px-3 sm:px-4 py-0.5 sm:py-1 rounded-xl font-display font-bold text-base sm:text-xl lg:text-2xl lowercase shadow-lg border-2 flex items-center gap-1.5 whitespace-nowrap ${
+            isWordShown
+              ? (isTarget
+                  ? 'bg-emerald-700 hover:bg-emerald-800 text-white border-emerald-200'
+                  : 'bg-amber-950 hover:bg-amber-900 text-white border-amber-200')
+              : 'bg-amber-100 hover:bg-amber-200 text-amber-950 border-amber-500'
+          }">
+          <span>${isWordShown ? escapeHTML(room.name) : '?'}</span>
+          <span class="text-xs sm:text-sm opacity-90">${isWordShown ? '🙈' : '👁️'}</span>
+        </button>
+      ` : '';
+
+      const doorIconTone = room.zone === 'interior'
+        ? 'bg-amber-50 border-amber-900'
+        : room.zone === 'garage'
+          ? 'bg-white border-slate-700'
+          : 'bg-white border-emerald-800';
+
+      const doorNameTone = room.zone === 'interior'
+        ? 'bg-white text-amber-950 border-[3px] border-amber-900'
+        : room.zone === 'garage'
+          ? 'bg-white text-slate-900 border-[3px] border-slate-700'
+          : 'bg-white text-emerald-950 border-[3px] border-emerald-800';
+
+      const doorBadgeTone = room.zone === 'interior'
+        ? 'bg-amber-950 text-amber-100 border-amber-300'
+        : room.zone === 'garage'
+          ? 'bg-slate-800 text-white border-slate-300'
+          : 'bg-emerald-900 text-emerald-50 border-emerald-300';
+
+      return `
+        <div data-room-card="${room.id}" role="button" tabindex="0" aria-label="${escapeHTML(room.name)}"
+          class="room-card relative w-full h-full min-h-[126px] md:min-h-0 rounded-2xl overflow-hidden border-[3px] ${borderTone} shadow-inner cursor-pointer select-none bg-amber-50">
+          <!-- Room Illustration -->
+          <div class="absolute inset-0">
+            ${getRoomSVG(room.id)}
+          </div>
+
+          ${charactersHTML}
+          ${hideDoorBtnHTML}
+          ${wordLabelBtnHTML}
+
+          <!-- Closed Clickable Door Overlay (Always shows solid, readable all-lowercase room name by default) -->
+          <div class="room-door ${room.doorClass} ${isOpen ? 'opened' : ''} absolute inset-0 z-20 flex flex-col items-center justify-center gap-1 sm:gap-1.5 p-2">
+            <!-- Toggle only this door's word badge without opening the door -->
+            <button type="button" data-door-label-toggle="${room.id}" title="${showDoorName ? 'Hide room name' : 'Show room name'}"
+              class="door-label-toggle-btn btn-game absolute top-1.5 right-1.5 z-30 w-8 h-8 rounded-xl ${doorBadgeTone} border-2 text-xs sm:text-sm flex items-center justify-center shadow">
+              ${showDoorName ? '🙈' : '👁️'}
+            </button>
+            <div class="relative z-10 w-10 h-10 sm:w-12 sm:h-12 lg:w-14 lg:h-14 rounded-2xl ${doorIconTone} border-[3px] shadow-md flex items-center justify-center text-2xl sm:text-3xl lg:text-4xl shrink-0">
+              ${room.icon}
+            </div>
+            <div class="relative z-10 max-w-[94%] px-3 sm:px-4 py-0.5 sm:py-1 rounded-xl ${doorNameTone} shadow-lg font-display font-bold text-lg sm:text-xl lg:text-2xl xl:text-3xl lowercase leading-tight text-center">
+              ${showDoorName ? escapeHTML(room.name) : '?'}
+            </div>
+            <span class="relative z-10 px-2.5 py-0.5 rounded-lg ${doorBadgeTone} border font-display font-bold text-[11px] sm:text-xs shadow flex items-center gap-1 shrink-0">
+              <span>👁️</span>
+              <span>Show</span>
+            </span>
+            ${room.zone === 'interior'
+              ? '<div class="absolute right-2.5 top-1/2 -translate-y-1/2 z-0 w-3 h-3 rounded-full bg-amber-300 border-2 border-amber-900 shadow"></div>'
+              : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderHouse() {
+      const stage = document.getElementById('house-stage');
+      if (!stage) return;
+
+      const interior = state.activeRooms.filter(r => r.zone === 'interior');
+      const garage = state.activeRooms.find(r => r.zone === 'garage');
+      const yard = state.activeRooms.find(r => r.zone === 'yard');
+
+      // Choose balanced grid columns & rows so every room scales cleanly inside 100dvh
+      let gridClass = 'grid-cols-1 md:grid-rows-1';
+      if (interior.length === 2) gridClass = 'grid-cols-1 sm:grid-cols-2 md:grid-rows-1';
+      else if (interior.length === 3) gridClass = 'grid-cols-1 sm:grid-cols-3 md:grid-rows-1';
+      else if (interior.length === 4) gridClass = 'grid-cols-2 md:grid-rows-2';
+      else if (interior.length >= 5) gridClass = 'grid-cols-2 sm:grid-cols-3 md:grid-rows-2';
+
+      const interiorFlexWeight = interior.length >= 5
+        ? 'md:flex-[3.1]'
+        : interior.length >= 3
+          ? 'md:flex-[2.45]'
+          : interior.length === 2
+            ? 'md:flex-[1.9]'
+            : 'md:flex-[1.2]';
+
+      const interiorHTML = interior.length > 0 ? `
+        <div class="flex flex-col min-w-0 min-h-0 flex-1 ${interiorFlexWeight} h-full">
+          <!-- Pitched Storybook Roof with Chimney & Smoke -->
+          <div class="relative h-8 sm:h-11 lg:h-12 shrink-0 px-1">
+            <div class="absolute right-[18%] -top-1 w-6 sm:w-8 h-7 sm:h-9 bg-amber-800 border-2 border-amber-950 rounded-t-md">
+              <span class="smoke-puff absolute -top-2.5 left-1 w-3 h-3 rounded-full bg-white/85"></span>
+              <span class="smoke-puff-2 absolute -top-3 left-2.5 w-3.5 h-3.5 rounded-full bg-white/75"></span>
+            </div>
+            <div class="house-roof-shape w-full h-full drop-shadow-md"></div>
+            <!-- Attic round accent window -->
+            <div class="hidden sm:block absolute left-1/2 bottom-1.5 -translate-x-1/2 w-5 h-5 rounded-full bg-sky-200 border-2 border-amber-950"></div>
+          </div>
+          <!-- Interior Walls Grid -->
+          <div class="flex-1 min-h-0 bg-amber-100 border-4 border-amber-900 rounded-b-3xl rounded-t-md shadow-2xl p-2 sm:p-2.5 grid ${gridClass} gap-2 sm:gap-2.5">
+            ${interior.map(createRoomCardHTML).join('')}
+          </div>
+        </div>
+      ` : '';
+
+      const sideMarginTop = interior.length > 0 ? 'md:pt-12 lg:pt-14' : 'md:pt-2';
+
+      const garageHTML = garage ? `
+        <div class="flex flex-col min-w-0 min-h-0 ${interior.length > 0 ? 'md:flex-[1] md:max-w-[300px]' : 'flex-1'} h-full ${sideMarginTop}">
+          <div class="garage-roof-lip h-4 sm:h-5 rounded-t-xl border-x-4 border-t-4 border-slate-800 shrink-0 shadow"></div>
+          <div class="flex-1 min-h-0 bg-slate-200 border-4 border-slate-800 rounded-b-3xl shadow-2xl p-2 flex flex-col">
+            ${createRoomCardHTML(garage)}
+          </div>
+        </div>
+      ` : '';
+
+      const yardHTML = yard ? `
+        <div class="flex flex-col min-w-0 min-h-0 ${interior.length > 0 ? 'md:flex-[1] md:max-w-[300px]' : 'flex-1'} h-full ${sideMarginTop}">
+          <div class="h-4 sm:h-5 shrink-0 flex items-end justify-around px-3" aria-hidden="true">
+            ${'<span class="w-2.5 h-3.5 bg-white border-2 border-emerald-700 rounded-t-sm"></span>'.repeat(7)}
+          </div>
+          <div class="flex-1 min-h-0 bg-emerald-200 border-4 border-emerald-800 rounded-3xl shadow-2xl p-2 flex flex-col">
+            ${createRoomCardHTML(yard)}
+          </div>
+        </div>
+      ` : '';
+
+      stage.innerHTML = `
+        <div class="w-full h-full flex flex-col md:flex-row items-stretch justify-center gap-2 sm:gap-2.5 min-w-0 min-h-0">
+          ${garageHTML}
+          ${interiorHTML}
+          ${yardHTML}
+        </div>
+      `;
+
+      // Bind door click & keyboard events
+      stage.querySelectorAll('[data-room-card]').forEach(card => {
+        const roomId = card.dataset.roomCard;
+        card.addEventListener('click', () => handleRoomOpen(roomId));
+        card.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            handleRoomOpen(roomId);
+          }
+        });
+      });
+
+      stage.querySelectorAll('.room-hide-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          handleRoomHide(btn.dataset.roomHide);
+        });
+      });
+
+      stage.querySelectorAll('.room-word-toggle-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          handleRoomWordToggle(btn.dataset.roomWordToggle);
+        });
+      });
+
+      stage.querySelectorAll('.door-label-toggle-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          handleDoorLabelToggle(btn.dataset.doorLabelToggle);
+        });
+      });
+    }
+
+    function handleDoorLabelToggle(roomId) {
+      if (state.hiddenDoorLabelIds.has(roomId)) {
+        state.hiddenDoorLabelIds.delete(roomId);
+      } else {
+        state.hiddenDoorLabelIds.add(roomId);
+      }
+      playPopSound();
+      renderHouse();
+    }
+
+    function handleRoomOpen(roomId) {
+      if (state.checkedRoomIds.has(roomId)) {
+        if (!state.revealedWordRoomIds.has(roomId)) {
+          state.revealedWordRoomIds.add(roomId);
+          playPopSound();
+          refreshCurrentRoundPin();
+          renderHouse();
+          renderScrambleSection();
+          if (roomId === state.targetRoomId) publishSessionToCloud();
+        }
+        return;
+      }
+
+      state.checkedRoomIds.add(roomId);
+      state.revealedWordRoomIds.add(roomId);
+
+      if (roomId === state.targetRoomId) {
+        playFoundChime();
+      } else {
+        playDoorEmptySound();
+      }
+
+      refreshCurrentRoundPin();
+      renderHouse();
+      renderScrambleSection();
+      if (roomId === state.targetRoomId) publishSessionToCloud();
+    }
+
+    function handleRoomHide(roomId) {
+      state.checkedRoomIds.delete(roomId);
+      state.revealedWordRoomIds.delete(roomId);
+
+      if (roomId === state.targetRoomId && state.scramble && !state.scramble.solved) {
+        returnHiddenTargetWordToBank(state.scramble);
+      }
+
+      playPopSound();
+      refreshCurrentRoundPin();
+      renderHouse();
+      renderScrambleSection();
+      if (roomId === state.targetRoomId) publishSessionToCloud();
+    }
+
+    function handleRoomWordToggle(roomId) {
+      if (state.revealedWordRoomIds.has(roomId)) {
+        state.revealedWordRoomIds.delete(roomId);
+        if (roomId === state.targetRoomId && state.scramble && !state.scramble.solved) {
+          returnHiddenTargetWordToBank(state.scramble);
+        }
+      } else {
+        state.revealedWordRoomIds.add(roomId);
+      }
+      playPopSound();
+      refreshCurrentRoundPin();
+      renderHouse();
+      renderScrambleSection();
+      if (roomId === state.targetRoomId) publishSessionToCloud();
+    }
+
+    /* =========================================================================
+       8. SCRAMBLE ENGINE (Shared by Smartboard & Student iPad Screen)
+          - Pronouns only: He / She / They
+          - Room names strictly lowercase (no capitalization)
+          - Direct Show / Hide toggle right on the part-of-the-house word box
+       ========================================================================= */
+    function buildScrambleEntry({ pronoun, verb, roomName, scrambleType }) {
+      const lowerRoom = String(roomName || '').toLowerCase();
+      if (scrambleType === 'letters') {
+        const chars = lowerRoom.split('');
+        const targetTokens = [];
+        const rawTiles = [];
+        const layout = []; // { type: 'slot', slotIndex } | { type: 'space' }
+
+        chars.forEach((ch) => {
+          if (ch === ' ') {
+            layout.push({ type: 'space' });
+          } else {
+            const slotIndex = targetTokens.length;
+            targetTokens.push(ch);
+            rawTiles.push({ id: `t${slotIndex}`, text: ch, isTargetRoom: true });
+            layout.push({ type: 'slot', slotIndex });
+          }
+        });
+
+        return {
+          scrambleType: 'letters',
+          pronoun,
+          verb,
+          roomName: lowerRoom,
+          targetTokens,
+          layout,
+          tiles: scrambleDistinct(rawTiles, t => t.text),
+          placed: new Array(targetTokens.length).fill(null),
+          solved: false,
+          hasError: false
+        };
+      }
+
+      // Default: 'words' (full pronoun answer sentence with strictly lowercase room name)
+      const targetTokens = [pronoun, verb, 'in', 'the', lowerRoom];
+      const rawTiles = targetTokens.map((word, idx) => ({
+        id: `t${idx}`,
+        text: idx === 4 ? lowerRoom : word,
+        isTargetRoom: idx === 4
+      }));
+
+      return {
+        scrambleType: 'words',
+        pronoun,
+        verb,
+        roomName: lowerRoom,
+        targetTokens,
+        layout: targetTokens.map((_, slotIndex) => ({ type: 'slot', slotIndex })),
+        tiles: scrambleDistinct(rawTiles, t => t.text),
+        placed: new Array(targetTokens.length).fill(null),
+        solved: false,
+        hasError: false
+      };
+    }
+
+    function returnHiddenTargetWordToBank(entry) {
+      if (!entry) return;
+      const tileMap = new Map(entry.tiles.map(t => [t.id, t]));
+      entry.placed = entry.placed.map(id => {
+        if (!id) return null;
+        const tile = tileMap.get(id);
+        return tile && tile.isTargetRoom ? null : id;
+      });
+      entry.hasError = false;
+    }
+
+    function placeScrambleTile(entry, tileId, roomWordRevealed) {
+      if (!entry || entry.solved) return 'ignored';
+      const tile = entry.tiles.find(t => t.id === tileId);
+      if (!tile) return 'ignored';
+      if (tile.isTargetRoom && !roomWordRevealed) return 'locked';
+      if (entry.placed.includes(tileId)) return 'ignored';
+
+      const emptyIdx = entry.placed.indexOf(null);
+      if (emptyIdx === -1) return 'ignored';
+
+      entry.placed[emptyIdx] = tileId;
+      entry.hasError = false;
+
+      if (!entry.placed.includes(null)) {
+        const tileMap = new Map(entry.tiles.map(t => [t.id, t]));
+        const guess = entry.placed.map(id => tileMap.get(id)?.text ?? '');
+        const isCorrect = guess.every((val, i) => val === entry.targetTokens[i]);
+        if (isCorrect) {
+          entry.solved = true;
+          return 'solved';
+        }
+        entry.hasError = true;
+        return 'wrong';
+      }
+      return 'placed';
+    }
+
+    function removePlacedTile(entry, slotIndex) {
+      if (!entry || entry.solved) return false;
+      if (entry.placed[slotIndex] === null) return false;
+      entry.placed[slotIndex] = null;
+      entry.hasError = false;
+      return true;
+    }
+
+    function applyScrambleHint(entry) {
+      if (!entry || entry.solved) return 'ignored';
+      const tileMap = new Map(entry.tiles.map(t => [t.id, t]));
+
+      // Find the first empty or mismatched slot
+      let targetIdx = -1;
+      for (let i = 0; i < entry.targetTokens.length; i++) {
+        const curId = entry.placed[i];
+        if (!curId || tileMap.get(curId)?.text !== entry.targetTokens[i]) {
+          targetIdx = i;
+          break;
+        }
+      }
+      if (targetIdx === -1) return 'ignored';
+
+      const neededText = entry.targetTokens[targetIdx];
+      // Vacate wrong tile currently sitting at targetIdx
+      entry.placed[targetIdx] = null;
+
+      // Prefer an unplaced tile matching neededText
+      let match = entry.tiles.find(t => t.text === neededText && !entry.placed.includes(t.id));
+      if (!match) {
+        // Otherwise pull a matching tile sitting inside another wrong slot
+        for (let j = targetIdx + 1; j < entry.placed.length; j++) {
+          const cid = entry.placed[j];
+          const ct = cid ? tileMap.get(cid) : null;
+          if (ct && ct.text === neededText && entry.targetTokens[j] !== neededText) {
+            entry.placed[j] = null;
+            match = ct;
+            break;
+          }
+        }
+      }
+      if (!match) return 'ignored';
+
+      return placeScrambleTile(entry, match.id, true);
+    }
+
+    function shuffleUnplacedTiles(entry) {
+      if (!entry || entry.solved) return;
+      entry.tiles = scrambleDistinct(entry.tiles, t => t.text);
+      entry.hasError = false;
+    }
+
+    function clearScrambleSlots(entry) {
+      if (!entry || entry.solved) return;
+      entry.placed = entry.placed.map(() => null);
+      entry.hasError = false;
+    }
+
+    function buildScrambleMarkup(entry, {
+      roomWordRevealed,
+      canToggleRoomWord,
+      prefix,
+      waitingHint = 'waiting for board',
+      isLarge = true
+    }) {
+      const tileMap = new Map(entry.tiles.map(t => [t.id, t]));
+      const placedSet = new Set(entry.placed.filter(Boolean));
+      const sentenceFull = `${entry.pronoun} ${entry.verb} in the ${entry.roomName}.`;
+
+      if (entry.solved) {
+        return `
+          <div class="w-full max-w-4xl bg-emerald-100 border-[3px] border-emerald-500 rounded-2xl px-4 py-2.5 sm:py-3 flex flex-wrap items-center justify-center sm:justify-between gap-2.5 shadow-inner round-flash">
+            <div class="flex items-center gap-2 text-center sm:text-left">
+              <span class="text-2xl sm:text-3xl">🎉</span>
+              <span class="font-display font-bold ${isLarge ? 'text-xl sm:text-3xl lg:text-4xl' : 'text-2xl sm:text-3xl'} text-emerald-950">
+                ${escapeHTML(sentenceFull)}
+              </span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" data-${prefix}-play-answer="1"
+                class="btn-game px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white border-b-4 border-emerald-800 font-display font-bold text-sm sm:text-base shadow">
+                🗣️ Play Answer
+              </button>
+              ${prefix === 'board' ? `
+                <button type="button" data-board-next-house="1"
+                  class="btn-game px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white border-b-4 border-amber-800 font-display font-bold text-sm sm:text-base shadow">
+                  🏠 Next House →
+                </button>
+              ` : ''}
+            </div>
+          </div>
+        `;
+      }
+
+      const isLetters = entry.scrambleType === 'letters';
+      const shakeCls = entry.hasError ? 'shake-wrong' : '';
+
+      const slotsHTML = entry.layout.map(item => {
+        if (item.type === 'space') {
+          return `<span class="w-4 sm:w-6 inline-block" aria-hidden="true"></span>`;
+        }
+        const i = item.slotIndex;
+        const placedId = entry.placed[i];
+        const tile = placedId ? tileMap.get(placedId) : null;
+
+        if (isLetters) {
+          return `
+            <button type="button" data-${prefix}-slot="${i}"
+              class="btn-game min-w-[38px] sm:min-w-[50px] h-11 sm:h-13 px-2 rounded-xl border-[3px] font-display font-bold text-xl sm:text-3xl lowercase flex items-center justify-center ${
+                tile
+                  ? (entry.hasError
+                      ? 'bg-rose-100 border-rose-500 text-rose-900 shadow-sm'
+                      : 'bg-indigo-600 border-indigo-800 text-white shadow-md')
+                  : 'bg-amber-50 border-dashed border-amber-400 text-amber-400'
+              }">
+              ${tile ? escapeHTML(tile.text) : '_'}
+            </button>
+          `;
+        }
+
+        const isRoomTilePlaced = Boolean(tile && tile.isTargetRoom);
+        return `
+          <button type="button" data-${prefix}-slot="${i}"
+            class="btn-game min-w-[68px] sm:min-w-[104px] h-11 sm:h-13 px-3 sm:px-4 rounded-xl sm:rounded-2xl border-[3px] font-display font-bold ${isLarge ? 'text-lg sm:text-2xl lg:text-3xl' : 'text-xl sm:text-2xl'} flex items-center justify-center ${isRoomTilePlaced ? 'lowercase' : ''} ${
+              tile
+                ? (entry.hasError
+                    ? 'bg-rose-100 border-rose-500 text-rose-900 shadow-sm'
+                    : isRoomTilePlaced
+                      ? 'bg-emerald-600 border-emerald-800 text-white shadow-md'
+                      : 'bg-sky-600 border-sky-800 text-white shadow-md')
+                : 'bg-amber-50 border-dashed border-amber-400 text-amber-300'
+            }">
+            ${tile ? escapeHTML(tile.text) : '···'}
+          </button>
+        `;
+      }).join('');
+
+      const bankHTML = entry.tiles.map(tile => {
+        const isUsed = placedSet.has(tile.id);
+
+        if (isLetters) {
+          if (!roomWordRevealed) {
+            return `
+              <button type="button" ${canToggleRoomWord ? `data-${prefix}-toggle-word="1"` : 'disabled'}
+                class="btn-game min-w-[40px] sm:min-w-[50px] h-11 sm:h-13 px-2.5 rounded-xl bg-amber-100 border-[3px] border-amber-400 text-amber-900 font-display font-bold text-xl sm:text-2xl shadow-sm">
+                ?
+              </button>
+            `;
+          }
+          return `
+            <button type="button" data-${prefix}-tile="${tile.id}" ${isUsed ? 'disabled' : ''}
+              class="btn-game min-w-[40px] sm:min-w-[50px] h-11 sm:h-13 px-2.5 rounded-xl border-b-4 font-display font-bold text-xl sm:text-3xl lowercase ${
+                isUsed
+                  ? 'bg-slate-200 border-slate-300 text-slate-400 opacity-35 scale-95'
+                  : 'bg-gradient-to-b from-amber-300 to-amber-400 hover:from-amber-400 hover:to-amber-500 border-amber-700 text-amber-950 shadow-md'
+              }">
+              ${escapeHTML(tile.text)}
+            </button>
+          `;
+        }
+
+        // Words mode: Part-of-the-house word box carries its own Show / Hide toggle!
+        if (tile.isTargetRoom) {
+          if (!roomWordRevealed) {
+            return `
+              <button type="button" ${canToggleRoomWord ? `data-${prefix}-toggle-word="1"` : 'disabled'}
+                title="${canToggleRoomWord ? 'Tap to reveal the room word' : 'Waiting for teacher to reveal on board'}"
+                class="btn-game h-11 sm:h-13 px-3.5 sm:px-4 rounded-xl sm:rounded-2xl bg-gradient-to-b from-amber-100 to-amber-200 border-[3px] border-amber-500 text-amber-950 font-display font-bold text-base sm:text-xl lg:text-2xl shadow-sm flex items-center gap-1.5">
+                <span>🏠</span>
+                <span>?</span>
+                <span class="text-sm sm:text-base">${canToggleRoomWord ? '👁️' : `(${escapeHTML(waitingHint)})`}</span>
+              </button>
+            `;
+          }
+
+          return `
+            <div class="inline-flex items-stretch rounded-xl sm:rounded-2xl overflow-hidden border-b-4 ${
+              isUsed ? 'border-slate-300 opacity-45' : 'border-emerald-800 shadow-md'
+            }">
+              <button type="button" data-${prefix}-tile="${tile.id}" ${isUsed ? 'disabled' : ''}
+                class="btn-game h-11 sm:h-13 px-3.5 sm:px-4 font-display font-bold ${isLarge ? 'text-lg sm:text-2xl lg:text-3xl' : 'text-xl sm:text-2xl'} lowercase ${
+                  isUsed
+                    ? 'bg-slate-200 text-slate-400'
+                    : 'bg-gradient-to-b from-emerald-400 to-emerald-600 hover:from-emerald-500 hover:to-emerald-700 text-white'
+                }">
+                ${escapeHTML(tile.text)}
+              </button>
+              ${canToggleRoomWord ? `
+                <button type="button" data-${prefix}-toggle-word="1" title="Hide room word"
+                  class="btn-game px-2 sm:px-2.5 bg-emerald-800 hover:bg-emerald-900 text-emerald-100 text-sm sm:text-base flex items-center justify-center border-l-2 border-emerald-950/30">
+                  🙈
+                </button>
+              ` : ''}
+            </div>
+          `;
+        }
+
+        return `
+          <button type="button" data-${prefix}-tile="${tile.id}" ${isUsed ? 'disabled' : ''}
+            class="btn-game h-11 sm:h-13 px-3.5 sm:px-5 rounded-xl sm:rounded-2xl border-b-4 font-display font-bold ${isLarge ? 'text-lg sm:text-2xl lg:text-3xl' : 'text-xl sm:text-2xl'} ${
+              isUsed
+                ? 'bg-slate-200 border-slate-300 text-slate-400 opacity-35 scale-95'
+                : 'bg-gradient-to-b from-amber-300 to-amber-400 hover:from-amber-400 hover:to-amber-500 border-amber-700 text-amber-950 shadow-md'
+            }">
+            ${escapeHTML(tile.text)}
+          </button>
+        `;
+      }).join('');
+
+      const lettersPromptHTML = isLetters ? `
+        <div class="flex flex-wrap items-center justify-center gap-2">
+          <span class="font-display font-bold ${isLarge ? 'text-lg sm:text-2xl lg:text-3xl' : 'text-xl sm:text-2xl'} text-amber-950">
+            ${escapeHTML(entry.pronoun)} ${escapeHTML(entry.verb)} in the:
+          </span>
+          ${canToggleRoomWord ? `
+            <button type="button" data-${prefix}-toggle-word="1"
+              class="btn-game px-2.5 py-1 rounded-xl border-2 font-display font-bold text-xs sm:text-sm ${
+                roomWordRevealed
+                  ? 'bg-emerald-100 hover:bg-emerald-200 border-emerald-500 text-emerald-950'
+                  : 'bg-amber-100 hover:bg-amber-200 border-amber-500 text-amber-950'
+              }">
+              ${roomWordRevealed ? '🏠 Hide letters 🙈' : '🏠 Show letters 👁️'}
+            </button>
+          ` : (!roomWordRevealed ? `
+            <span class="px-2.5 py-1 rounded-xl bg-amber-100 border border-amber-300 text-amber-900 font-bold text-xs sm:text-sm">
+              🏠 ? (${escapeHTML(waitingHint)})
+            </span>
+          ` : '')}
+        </div>
+      ` : '';
+
+      return `
+        <div class="w-full flex flex-col items-center gap-2">
+          ${lettersPromptHTML}
+          <!-- Answer Slots Row -->
+          <div class="${shakeCls} flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
+            ${slotsHTML}
+            <span class="font-display font-bold text-2xl sm:text-4xl text-amber-950 leading-none select-none">.</span>
+          </div>
+          <!-- Scrambled Tile Bank -->
+          <div class="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 pt-0.5">
+            ${bankHTML}
+          </div>
+          ${entry.hasError ? `
+            <div class="text-xs sm:text-sm font-extrabold text-rose-600">
+              Almost! Tap a tile in the answer row to move it back.
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function handleBoardRoundSolved() {
+      state.roundWon = true;
+      state.score += 10;
+      state.streak += 1;
+      // Open the target room & reveal word automatically when solved
+      state.checkedRoomIds.add(state.targetRoomId);
+      state.revealedWordRoomIds.add(state.targetRoomId);
+      playSuccessChime();
+      launchConfetti();
+      refreshCurrentRoundPin();
+      renderToolbarState();
+      renderHouse();
+      renderScrambleSection();
+      publishSessionToCloud();
+    }
+
+    function toggleBoardTargetWord() {
+      handleRoomWordToggle(state.targetRoomId);
+    }
+
+    function renderScrambleSection() {
+      const body = document.getElementById('scramble-body');
+      const pill = document.getElementById('scramble-status-pill');
+      if (!body || !state.scramble) return;
+
+      const revealed = isTargetWordRevealed() || state.roundWon;
+      if (pill) {
+        if (state.scramble.solved) {
+          pill.textContent = '✅ Great job!';
+          pill.className = 'hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-emerald-100 border border-emerald-400 text-emerald-900 font-bold text-xs';
+        } else if (revealed) {
+          pill.textContent = 'Tap tiles to build the answer';
+          pill.className = 'hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-emerald-50 border border-emerald-300 text-emerald-900 font-bold text-xs';
+        } else {
+          pill.textContent = 'Press the room door or tap 🏠 ? to reveal';
+          pill.className = 'hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-sky-50 border border-sky-200 text-sky-900 font-bold text-xs';
+        }
+      }
+
+      body.innerHTML = buildScrambleMarkup(state.scramble, {
+        roomWordRevealed: revealed,
+        canToggleRoomWord: true,
+        prefix: 'board',
+        isLarge: true
+      });
+
+      body.querySelectorAll('[data-board-tile]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const outcome = placeScrambleTile(state.scramble, btn.dataset.boardTile, isTargetWordRevealed() || state.roundWon);
+          if (outcome === 'solved') handleBoardRoundSolved();
+          else if (outcome === 'wrong') {
+            state.streak = 0;
+            playWrongBump();
+            renderToolbarState();
+            renderScrambleSection();
+          } else if (outcome === 'placed') {
+            playPopSound();
+            renderScrambleSection();
+          }
+        });
+      });
+
+      body.querySelectorAll('[data-board-slot]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (removePlacedTile(state.scramble, Number(btn.dataset.boardSlot))) {
+            playPopSound();
+            renderScrambleSection();
+          }
+        });
+      });
+
+      body.querySelectorAll('[data-board-toggle-word]').forEach(btn => {
+        btn.addEventListener('click', toggleBoardTargetWord);
+      });
+
+      body.querySelectorAll('[data-board-play-answer]').forEach(btn => {
+        btn.addEventListener('click', speakCurrentAnswer);
+      });
+
+      body.querySelectorAll('[data-board-next-house]').forEach(btn => {
+        btn.addEventListener('click', () => generateNewHouse(true));
+      });
+
+      const disableHelpers = state.scramble.solved;
+      ['btn-scramble-hint', 'btn-scramble-shuffle', 'btn-scramble-clear'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.disabled = disableHelpers;
+      });
+    }
+
+    function setScrambleType(nextType) {
+      if (nextType !== 'words' && nextType !== 'letters') return;
+      if (state.scrambleType === nextType) return;
+      state.scrambleType = nextType;
+      const room = getTargetRoom();
+      if (room) {
+        const { pronoun, verb } = getPronounAndVerb();
+        const wasSolved = Boolean(state.roundWon);
+        state.scramble = buildScrambleEntry({
+          pronoun,
+          verb,
+          roomName: room.name,
+          scrambleType: nextType
+        });
+        if (wasSolved) state.scramble.solved = true;
+      }
+      playPopSound();
+      refreshCurrentRoundPin();
+      renderToolbarState();
+      renderScrambleSection();
+      publishSessionToCloud();
+    }
+
+    /* =========================================================================
+       9. MULTI-TRANSPORT LIVE SYNC, QR SHARING & SCAN-ONCE IPAD SCREEN
+          Order: Firebase (if configured) -> PeerJS WebRTC -> HTTPS Relay (ntfy)
+       ========================================================================= */
+    function isQRModalOpen() {
+      const modal = document.getElementById('qr-modal');
+      return Boolean(modal && !modal.classList.contains('hidden'));
+    }
+
+    function getNtfyTopics(code) {
+      const clean = String(code || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      return {
+        state: `poth26_house_state_${clean}`,
+        subs: `poth26_house_subs_${clean}`
+      };
+    }
+
+    function recordIncomingStudentSubmission(incoming) {
+      if (!incoming || !incoming.studentId) return;
+      const idx = state.studentSubmissions.findIndex(
+        item => item.studentId === incoming.studentId && Number(item.round) === Number(incoming.round)
+      );
+      if (idx === -1) state.studentSubmissions.push(incoming);
+      else state.studentSubmissions[idx] = incoming;
+      renderStudentSubmissionsUI();
+    }
+
+    /* ----- Transport A: Optional Firebase Firestore ----- */
+    async function initCloudSync() {
+      try {
+        if (typeof window.__firebase_config === 'undefined' || !window.__firebase_config) {
+          return false;
+        }
+        const config = typeof window.__firebase_config === 'string'
+          ? JSON.parse(window.__firebase_config)
+          : window.__firebase_config;
+        if (!config || !config.apiKey) return false;
+
+        const [appMod, authMod, fsMod] = await Promise.all([
+          import('https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js'),
+          import('https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js'),
+          import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js')
+        ]);
+
+        fb.mods = fsMod;
+        fb.app = appMod.initializeApp(config);
+        fb.auth = authMod.getAuth(fb.app);
+        fb.db = fsMod.getFirestore(fb.app);
+
+        if (typeof window.__initial_auth_token !== 'undefined' && window.__initial_auth_token) {
+          const cred = await authMod.signInWithCustomToken(fb.auth, window.__initial_auth_token);
+          fb.user = cred.user;
+        } else {
+          const cred = await authMod.signInAnonymously(fb.auth);
+          fb.user = cred.user;
+        }
+
+        fb.ready = Boolean(fb.user);
+        return fb.ready;
+      } catch (e) {
+        fb.ready = false;
+        return false;
+      }
+    }
+
+    function subscribeToStudentSubmissions() {
+      if (!fb.ready || !fb.mods || !state.sessionCode) return;
+      try {
+        if (fb.unsubSubmissions) fb.unsubSubmissions();
+        const colRef = fb.mods.collection(fb.db, 'artifacts', fb.appId, 'public', 'data', 'house_submissions');
+        const q = fb.mods.query(colRef, fb.mods.where('sessionCode', '==', state.sessionCode));
+        fb.unsubSubmissions = fb.mods.onSnapshot(q, (snap) => {
+          const rows = [];
+          snap.forEach(doc => rows.push(doc.data()));
+          state.studentSubmissions = rows;
+          renderStudentSubmissionsUI();
+        });
+      } catch (e) {
+        // Ignore Firestore listener failure
+      }
+    }
+
+    function subscribeToSessionAsStudent(sessionCode) {
+      if (!fb.ready || !fb.mods || !sessionCode) return;
+      try {
+        if (fb.unsubSession) fb.unsubSession();
+        const ref = fb.mods.doc(fb.db, 'artifacts', fb.appId, 'public', 'data', 'house_sessions', sessionCode);
+        fb.unsubSession = fb.mods.onSnapshot(ref, (snap) => {
+          if (snap.exists()) {
+            applySessionDataToStudent(snap.data(), true);
+          }
+        });
+      } catch (e) {
+        // Ignore Firestore listener failure
+      }
+    }
+
+    /* ----- Transport B: Zero-Config PeerJS WebRTC ----- */
+    function destroyPeer() {
+      if (p2p.reconnectTimer) {
+        clearTimeout(p2p.reconnectTimer);
+        p2p.reconnectTimer = null;
+      }
+      p2p.hostConns.forEach(c => { try { c.close(); } catch (e) {} });
+      p2p.hostConns.clear();
+      if (p2p.studentConn) {
+        try { p2p.studentConn.close(); } catch (e) {}
+        p2p.studentConn = null;
+      }
+      if (p2p.peer) {
+        try { p2p.peer.destroy(); } catch (e) {}
+        p2p.peer = null;
+      }
+    }
+
+    function initPeerAsHost(attempt = 0) {
+      return new Promise((resolve) => {
+        if (typeof window.Peer === 'undefined') {
+          resolve(false);
+          return;
+        }
+        destroyPeer();
+        let settled = false;
+        const finish = (ok) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          resolve(ok);
+        };
+
+        const hostPeerId = `poth-cls-${state.sessionCode}`;
+        const timer = setTimeout(() => {
+          if (!settled) {
+            destroyPeer();
+            finish(false);
+          }
+        }, 6500);
+
+        try {
+          const peer = new window.Peer(hostPeerId, {
+            debug: 0,
+            config: {
+              iceServers: [
+                { urls: 'stun:stun.l.google.com:19302' },
+                { urls: 'stun:stun1.l.google.com:19302' }
+              ]
+            }
+          });
+          p2p.peer = peer;
+
+          peer.on('open', () => finish(true));
+
+          peer.on('connection', (conn) => {
+            const registerConn = () => {
+              p2p.hostConns.set(conn.peer, conn);
+              const payload = getCurrentSessionPayload();
+              if (payload) {
+                try { conn.send({ type: 'SESSION_UPDATE', payload }); } catch (e) {}
+              }
+              renderStudentSubmissionsUI();
+            };
+
+            if (conn.open) registerConn();
+            else conn.on('open', registerConn);
+
+            conn.on('data', (msg) => {
+              if (!msg || typeof msg !== 'object') return;
+              if (msg.type === 'REQUEST_STATE') {
+                const payload = getCurrentSessionPayload();
+                if (payload && conn.open) {
+                  try { conn.send({ type: 'SESSION_UPDATE', payload }); } catch (e) {}
+                }
+              } else if (msg.type === 'STUDENT_SOLVED' && msg.payload) {
+                recordIncomingStudentSubmission(msg.payload);
+              }
+            });
+
+            const cleanup = () => {
+              p2p.hostConns.delete(conn.peer);
+              renderStudentSubmissionsUI();
+            };
+            conn.on('close', cleanup);
+            conn.on('error', cleanup);
+          });
+
+          peer.on('disconnected', () => {
+            if (settled && p2p.peer === peer && !peer.destroyed) {
+              clearTimeout(p2p.reconnectTimer);
+              p2p.reconnectTimer = setTimeout(() => {
+                try {
+                  if (p2p.peer === peer && !peer.destroyed && peer.disconnected) {
+                    peer.reconnect();
+                  }
+                } catch (e) {}
+              }, 2000);
+            }
+          });
+
+          peer.on('error', (err) => {
+            if (!settled) {
+              if (err && err.type === 'unavailable-id' && attempt < 2) {
+                clearTimeout(timer);
+                settled = true;
+                state.sessionCode = createSessionCode();
+                state.lastQrText = '';
+                initPeerAsHost(attempt + 1).then(resolve);
+                return;
+              }
+              destroyPeer();
+              finish(false);
+            }
+          });
+        } catch (e) {
+          destroyPeer();
+          finish(false);
+        }
+      });
+    }
+
+    function connectPeerAsStudent(sessionCode, { feedback = false } = {}) {
+      return new Promise((resolve) => {
+        if (typeof window.Peer === 'undefined' || !sessionCode) {
+          resolve(false);
+          return;
+        }
+        const hostPeerId = `poth-cls-${sessionCode}`;
+        if (
+          p2p.peer &&
+          !p2p.peer.destroyed &&
+          p2p.studentConn &&
+          p2p.studentConn.open &&
+          p2p.studentConn.peer === hostPeerId
+        ) {
+          try { p2p.studentConn.send({ type: 'REQUEST_STATE' }); } catch (e) {}
+          if (feedback) showStudentRoundToast('🔄 Checked for your teacher’s latest house!');
+          resolve(true);
+          return;
+        }
+
+        destroyPeer();
+        let settled = false;
+        const finish = (ok) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          resolve(ok);
+        };
+
+        const timer = setTimeout(() => finish(false), 7000);
+
+        try {
+          const peer = new window.Peer(undefined, {
+            debug: 0,
+            config: {
+              iceServers: [
+                { urls: 'stun:stun.l.google.com:19302' },
+                { urls: 'stun:stun1.l.google.com:19302' }
+              ]
+            }
+          });
+          p2p.peer = peer;
+
+          peer.on('open', () => {
+            if (p2p.peer !== peer || peer.destroyed) return;
+            const conn = peer.connect(hostPeerId, { reliable: true, serialization: 'json' });
+            p2p.studentConn = conn;
+
+            conn.on('open', () => {
+              live.mode = 'peer';
+              live.ready = true;
+              updateSyncBadges('live');
+              try { conn.send({ type: 'REQUEST_STATE' }); } catch (e) {}
+              if (feedback) showStudentRoundToast('🟢 Connected to smartboard!');
+              finish(true);
+            });
+
+            conn.on('data', (msg) => {
+              if (!msg || typeof msg !== 'object') return;
+              if (msg.type === 'SESSION_UPDATE' && msg.payload) {
+                const prevId = state.studentPuzzleMeta?.puzzleId;
+                applySessionDataToStudent(msg.payload, true);
+                if (feedback && prevId && msg.payload.puzzleId === prevId) {
+                  showStudentRoundToast('✅ Already on your teacher’s latest house!');
+                }
+              }
+            });
+
+            conn.on('close', () => {
+              if (p2p.studentConn === conn) {
+                p2p.studentConn = null;
+                if (state.isStudentMode && !state.isStudentPreview && state.sessionCode === sessionCode && document.visibilityState === 'visible') {
+                  live.ready = false;
+                  live.mode = 'connecting';
+                  updateSyncBadges('connecting');
+                  clearTimeout(p2p.reconnectTimer);
+                  p2p.reconnectTimer = setTimeout(() => {
+                    connectPeerAsStudent(sessionCode);
+                  }, 2500);
+                }
+              }
+            });
+
+            conn.on('error', () => {
+              if (!settled) finish(false);
+            });
+          });
+
+          peer.on('error', () => {
+            if (!settled) {
+              destroyPeer();
+              finish(false);
+            }
+          });
+        } catch (e) {
+          destroyPeer();
+          finish(false);
+        }
+      });
+    }
+
+    /* ----- Transport C: Automatic HTTPS/SSE Relay via ntfy.sh (Port 443) ----- */
+    function closeNtfy() {
+      if (ntfy.es) {
+        try { ntfy.es.close(); } catch (e) {}
+        ntfy.es = null;
+      }
+    }
+
+    async function publishToNtfy(topic, dataObj) {
+      const res = await fetch(`${ntfy.base}/${topic}`, {
+        method: 'POST',
+        body: JSON.stringify(dataObj)
+      });
+      return res.ok;
+    }
+
+    async function initNtfyAsHost() {
+      try {
+        closeNtfy();
+        const payload = getCurrentSessionPayload();
+        if (!payload) return false;
+        const topics = getNtfyTopics(state.sessionCode);
+        const ok = await publishToNtfy(topics.state, payload);
+        if (!ok) return false;
+
+        if (typeof EventSource !== 'undefined') {
+          const since = ntfy.lastSubId ? `since=${encodeURIComponent(ntfy.lastSubId)}` : 'since=1h';
+          const es = new EventSource(`${ntfy.base}/${topics.subs}/sse?${since}`);
+          ntfy.es = es;
+          es.onmessage = (e) => {
+            try {
+              const envelope = JSON.parse(e.data);
+              if (envelope.id) ntfy.lastSubId = envelope.id;
+              if (envelope.event === 'message' && envelope.message) {
+                const record = JSON.parse(envelope.message);
+                if (record && record.sessionCode === state.sessionCode) {
+                  recordIncomingStudentSubmission(record);
+                }
+              }
+            } catch (err) {}
+          };
+        }
+        return true;
+      } catch (e) {
+        closeNtfy();
+        return false;
+      }
+    }
+
+    async function fetchLatestFromNtfy(sessionCode, { feedback = false } = {}) {
+      try {
+        const topics = getNtfyTopics(sessionCode);
+        const res = await fetch(`${ntfy.base}/${topics.state}/json?poll=1&since=latest`);
+        if (!res.ok) return false;
+        const text = (await res.text()).trim();
+        if (!text) return false;
+        const lines = text.split('\n').filter(Boolean);
+        for (let i = lines.length - 1; i >= 0; i--) {
+          const envelope = JSON.parse(lines[i]);
+          if (envelope.event === 'message' && envelope.message) {
+            const payload = JSON.parse(envelope.message);
+            const prevId = state.studentPuzzleMeta?.puzzleId;
+            applySessionDataToStudent(payload, true);
+            if (feedback && prevId && payload.puzzleId === prevId) {
+              showStudentRoundToast('✅ Already on your teacher’s latest house!');
+            }
+            return true;
+          }
+        }
+        return false;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function subscribeNtfyAsStudent(sessionCode) {
+      return new Promise((resolve) => {
+        if (typeof EventSource === 'undefined' || !sessionCode) {
+          resolve(false);
+          return;
+        }
+        closeNtfy();
+        let settled = false;
+        const finish = (ok) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          resolve(ok);
+        };
+        const timer = setTimeout(() => finish(false), 6000);
+        try {
+          const topics = getNtfyTopics(sessionCode);
+          const es = new EventSource(`${ntfy.base}/${topics.state}/sse?since=latest`);
+          ntfy.es = es;
+          es.onopen = () => {
+            live.mode = 'ntfy';
+            live.ready = true;
+            updateSyncBadges('live');
+            finish(true);
+          };
+          es.onmessage = (e) => {
+            try {
+              const envelope = JSON.parse(e.data);
+              if (envelope.event === 'message' && envelope.message) {
+                const payload = JSON.parse(envelope.message);
+                live.mode = 'ntfy';
+                live.ready = true;
+                updateSyncBadges('live');
+                applySessionDataToStudent(payload, true);
+                finish(true);
+              }
+            } catch (err) {}
+          };
+          es.onerror = () => {
+            if (!settled) {
+              closeNtfy();
+              finish(false);
+            }
+          };
+        } catch (e) {
+          closeNtfy();
+          finish(false);
+        }
+      });
+    }
+
+    async function initHostLiveSync({ preferred = 'auto' } = {}) {
+      live.mode = 'connecting';
+      live.ready = false;
+      state.lastQrText = '';
+      updateSyncBadges('connecting');
+
+      if (preferred === 'ntfy') {
+        destroyPeer();
+        if (await initNtfyAsHost()) {
+          live.mode = 'ntfy';
+          live.ready = true;
+          updateSyncBadges('live');
+          if (isQRModalOpen()) renderQRModalDetails();
+          return true;
+        }
+      } else if (preferred === 'peer') {
+        closeNtfy();
+        if (await initPeerAsHost()) {
+          live.mode = 'peer';
+          live.ready = true;
+          updateSyncBadges('live');
+          if (isQRModalOpen()) renderQRModalDetails();
+          return true;
+        }
+      } else {
+        if (fb.ready || await initCloudSync()) {
+          live.mode = 'firebase';
+          live.ready = true;
+          updateSyncBadges('live');
+          await publishSessionToCloud();
+          subscribeToStudentSubmissions();
+          if (isQRModalOpen()) renderQRModalDetails();
+          return true;
+        }
+        closeNtfy();
+        if (await initPeerAsHost()) {
+          live.mode = 'peer';
+          live.ready = true;
+          updateSyncBadges('live');
+          if (isQRModalOpen()) renderQRModalDetails();
+          return true;
+        }
+        destroyPeer();
+        if (await initNtfyAsHost()) {
+          live.mode = 'ntfy';
+          live.ready = true;
+          updateSyncBadges('live');
+          if (isQRModalOpen()) renderQRModalDetails();
+          return true;
+        }
+      }
+
+      live.mode = 'offline';
+      live.ready = false;
+      updateSyncBadges('offline');
+      if (isQRModalOpen()) renderQRModalDetails();
+      return false;
+    }
+
+    async function connectStudentLiveSync(sessionCode, preferredMode = '') {
+      if (!sessionCode) return false;
+      live.mode = 'connecting';
+      live.ready = false;
+      updateSyncBadges('connecting');
+
+      if (preferredMode === 'f' || (!preferredMode && typeof window.__firebase_config !== 'undefined')) {
+        if (fb.ready || await initCloudSync()) {
+          live.mode = 'firebase';
+          live.ready = true;
+          updateSyncBadges('live');
+          subscribeToSessionAsStudent(sessionCode);
+          await fetchLatestSessionAsStudent(sessionCode);
+          return true;
+        }
+      }
+
+      if (preferredMode === 'n') {
+        destroyPeer();
+        const found = await fetchLatestFromNtfy(sessionCode);
+        const subOk = await subscribeNtfyAsStudent(sessionCode);
+        if (found || subOk) return true;
+      } else {
+        closeNtfy();
+        if (await connectPeerAsStudent(sessionCode)) {
+          return true;
+        }
+        const foundRelay = await fetchLatestFromNtfy(sessionCode);
+        if (foundRelay) {
+          await subscribeNtfyAsStudent(sessionCode);
+          return true;
+        }
+      }
+
+      if (state.studentLiveViaChannel) {
+        updateSyncBadges('live');
+        return true;
+      }
+
+      live.mode = 'offline';
+      live.ready = false;
+      updateSyncBadges('offline');
+      return false;
+    }
+
+    function isStudentLiveConnected() {
+      return (live.ready && Boolean(state.sessionCode)) || state.studentLiveViaChannel;
+    }
+
+    let roundToastTimer = null;
+    function showStudentRoundToast(message) {
+      const toast = document.getElementById('student-round-toast');
+      if (!toast) return;
+      toast.textContent = message;
+      toast.classList.remove('hidden', 'round-flash');
+      void toast.offsetWidth;
+      toast.classList.add('round-flash');
+      if (roundToastTimer) clearTimeout(roundToastTimer);
+      roundToastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 3200);
+    }
+
+    function updateSyncBadges(status) {
+      const qrStatus = document.getElementById('qr-sync-status');
+      const qrLiveDot = document.getElementById('qr-live-dot');
+      const qrConnected = document.getElementById('qr-connected-count');
+      const btnRetry = document.getElementById('btn-retry-sync');
+      const btnSwitch = document.getElementById('btn-switch-relay');
+      const qrReuseNote = document.getElementById('qr-reuse-note');
+      const qrPinBox = document.getElementById('qr-round-pin-box');
+      const studentSync = document.getElementById('student-sync-label');
+      const studentRefreshBtn = document.getElementById('btn-student-refresh');
+      const offlinePinForm = document.getElementById('student-offline-pin-form');
+
+      const isLive = status === 'live' || state.studentLiveViaChannel;
+      const isConnecting = !isLive && status === 'connecting';
+
+      if (qrLiveDot) qrLiveDot.classList.toggle('hidden', !live.ready);
+      if (btnRetry) btnRetry.classList.toggle('hidden', isLive || isConnecting);
+
+      if (qrConnected) {
+        const showPeers = live.ready && live.mode === 'peer';
+        qrConnected.classList.toggle('hidden', !showPeers);
+        if (showPeers) {
+          qrConnected.textContent = `📱 ${p2p.hostConns.size} online`;
+        }
+      }
+
+      if (btnSwitch) {
+        const canSwitch = live.ready && (live.mode === 'peer' || live.mode === 'ntfy');
+        btnSwitch.classList.toggle('hidden', !canSwitch);
+        if (canSwitch) {
+          btnSwitch.textContent = live.mode === 'peer'
+            ? '🌐 Switch to HTTPS Relay'
+            : '⚡ Switch to Direct P2P';
+        }
+      }
+
+      if (state.isStudentPreview) {
+        if (studentSync) studentSync.textContent = '👀 Preview Mode';
+        if (studentRefreshBtn) studentRefreshBtn.classList.add('hidden');
+        if (offlinePinForm) {
+          offlinePinForm.classList.add('hidden');
+          offlinePinForm.classList.remove('flex');
+        }
+      } else if (isLive) {
+        if (studentSync) studentSync.textContent = '🟢 Auto-Updating';
+        if (studentRefreshBtn) studentRefreshBtn.classList.remove('hidden');
+        if (offlinePinForm) {
+          offlinePinForm.classList.add('hidden');
+          offlinePinForm.classList.remove('flex');
+        }
+      } else if (isConnecting) {
+        if (studentSync) studentSync.textContent = '🟡 Connecting…';
+        if (studentRefreshBtn) studentRefreshBtn.classList.add('hidden');
+      } else {
+        if (studentSync) studentSync.textContent = '📱 Keep Page Open';
+        if (studentRefreshBtn) studentRefreshBtn.classList.add('hidden');
+        if (offlinePinForm) {
+          offlinePinForm.classList.remove('hidden');
+          offlinePinForm.classList.add('flex');
+        }
+      }
+
+      if (isLive) {
+        const modeTag = live.mode === 'peer'
+          ? '🟢 Live Sync (Direct)'
+          : live.mode === 'ntfy'
+            ? '🟢 Live Sync (Relay)'
+            : '🟢 Live Auto-Sync';
+        if (qrStatus) {
+          qrStatus.textContent = modeTag;
+          qrStatus.className = 'px-3 py-1 rounded-xl bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold text-xs sm:text-sm';
+        }
+        if (qrReuseNote) {
+          qrReuseNote.textContent = '✅ Same QR code all lesson! Students scan once — iPads update automatically on every New House.';
+        }
+        if (qrPinBox) qrPinBox.classList.add('hidden');
+      } else if (isConnecting) {
+        if (qrStatus) {
+          qrStatus.textContent = '🟡 Connecting…';
+          qrStatus.className = 'px-3 py-1 rounded-xl bg-amber-100 text-amber-900 border border-amber-300 font-bold text-xs sm:text-sm';
+        }
+        if (qrReuseNote) {
+          qrReuseNote.textContent = 'Starting live sync for student iPads…';
+        }
+        if (qrPinBox) qrPinBox.classList.add('hidden');
+      } else {
+        if (qrStatus) {
+          qrStatus.textContent = '🔢 Direct QR + PIN';
+          qrStatus.className = 'px-3 py-1 rounded-xl bg-sky-100 text-sky-900 border border-sky-300 font-bold text-xs sm:text-sm';
+        }
+        if (qrReuseNote) {
+          qrReuseNote.textContent = 'Live sync is offline. Scan once, then share the 3-digit Round PIN for each new house — no re-scanning needed!';
+        }
+        if (qrPinBox) qrPinBox.classList.remove('hidden');
+      }
+
+      updateOfflinePinChip();
+    }
+
+    function getCurrentSessionPayload() {
+      const room = getTargetRoom();
+      if (!room) return null;
+      const { pronoun, verb } = getPronounAndVerb();
+      return {
+        sessionCode: state.sessionCode,
+        puzzleId: state.puzzleId,
+        round: state.round,
+        roomId: room.id,
+        roomName: room.name,
+        pronoun,
+        verb,
+        scrambleType: state.scrambleType,
+        roomWordRevealed: state.studentWordAlwaysVisible || isTargetWordRevealed() || state.roundWon,
+        updatedAt: Date.now()
+      };
+    }
+
+    async function publishSessionToCloud() {
+      if (state.isStudentMode && !state.isStudentPreview) return;
+      if (isQRModalOpen()) renderQRModalDetails();
+      if (!state.sessionCode) return;
+
+      const payload = getCurrentSessionPayload();
+      if (!payload) return;
+
+      try {
+        syncChannel?.postMessage({ type: 'SESSION_UPDATE', sessionCode: state.sessionCode, payload });
+      } catch (e) {}
+
+      if (live.mode === 'peer' && live.ready) {
+        p2p.hostConns.forEach(conn => {
+          if (conn.open) {
+            try { conn.send({ type: 'SESSION_UPDATE', payload }); } catch (e) {}
+          }
+        });
+        return;
+      }
+
+      if (live.mode === 'ntfy' && live.ready) {
+        try {
+          await publishToNtfy(getNtfyTopics(state.sessionCode).state, payload);
+        } catch (e) {}
+        return;
+      }
+
+      if (live.mode === 'firebase' && fb.ready && fb.user && fb.mods) {
+        try {
+          const sessionRef = fb.mods.doc(fb.db, 'artifacts', fb.appId, 'public', 'data', 'house_sessions', state.sessionCode);
+          await fb.mods.setDoc(sessionRef, payload);
+        } catch (e) {}
+      }
+    }
+
+    function renderStudentSubmissionsUI() {
+      const headerBadge = document.getElementById('qr-solved-badge');
+      const qrConnected = document.getElementById('qr-connected-count');
+      const subsRound = document.getElementById('qr-subs-round');
+      const subsCount = document.getElementById('qr-subs-count');
+      const subsList = document.getElementById('qr-subs-list');
+
+      if (qrConnected && live.ready && live.mode === 'peer') {
+        qrConnected.textContent = `📱 ${p2p.hostConns.size} online`;
+      }
+
+      const currentRoundSubs = state.studentSubmissions
+        .filter(item => Number(item.round) === Number(state.round))
+        .sort((a, b) => (a.solvedAt || 0) - (b.solvedAt || 0));
+
+      if (headerBadge) {
+        headerBadge.textContent = String(currentRoundSubs.length);
+        headerBadge.classList.toggle('hidden', currentRoundSubs.length === 0);
+      }
+      if (subsRound) subsRound.textContent = String(state.round);
+      if (subsCount) subsCount.textContent = String(currentRoundSubs.length);
+      if (subsList) {
+        if (currentRoundSubs.length === 0) {
+          subsList.innerHTML = '<span class="text-xs font-bold text-emerald-800/80">Waiting for students to solve this round…</span>';
+        } else {
+          subsList.innerHTML = currentRoundSubs.map(sub => `
+            <span class="px-2.5 py-1 rounded-xl bg-white border-2 border-emerald-400 text-emerald-950 font-display font-bold text-xs sm:text-sm shadow-sm">
+              ✅ ${escapeHTML(sub.studentName || 'Student')}
+            </span>
+          `).join('');
+        }
+      }
+    }
+
+    function getReachableBaseUrl() {
+      const custom = (state.customBaseUrl || '').trim();
+      if (custom) {
+        return custom.split('?')[0].split('#')[0];
+      }
+      try {
+        const loc = window.location;
+        if (
+          (loc.protocol === 'https:' || loc.protocol === 'http:') &&
+          loc.host &&
+          loc.origin &&
+          loc.origin !== 'null' &&
+          loc.href !== 'about:srcdoc'
+        ) {
+          return `${loc.origin}${loc.pathname}`;
+        }
+      } catch (e) {}
+      return '';
+    }
+
+    function buildStudentShareUrl() {
+      const params = new URLSearchParams();
+      params.set('student', '1');
+      params.set('s', state.sessionCode);
+
+      const base = getReachableBaseUrl();
+      const modeFlag = live.mode === 'firebase' ? 'f' : live.mode === 'peer' ? 'p' : live.mode === 'ntfy' ? 'n' : '';
+
+      // Compact permanent QR code for the entire lesson when live sync is active
+      if (live.ready && modeFlag) {
+        params.set('m', modeFlag);
+        return base ? `${base}?${params.toString()}` : `?${params.toString()}`;
+      }
+
+      // Offline direct fallback embeds initial round PIN; subsequent rounds use the 3-digit Round PIN
+      params.set('pin', state.roundPin);
+      params.set('r', String(state.round));
+      return base ? `${base}?${params.toString()}` : `?${params.toString()}`;
+    }
+
+    function renderQRModalDetails() {
+      const codeEl = document.getElementById('qr-session-code');
+      const pinEl = document.getElementById('qr-round-pin-value');
+      const pinRoundEl = document.getElementById('qr-pin-round-num');
+      const qrBox = document.getElementById('qr-code-box');
+      const urlHint = document.getElementById('qr-url-hint');
+
+      if (codeEl) codeEl.textContent = state.sessionCode;
+      if (pinEl) pinEl.textContent = state.roundPin;
+      if (pinRoundEl) pinRoundEl.textContent = String(state.round);
+
+      const syncBtn = document.getElementById('btn-student-word-sync');
+      const alwaysBtn = document.getElementById('btn-student-word-always');
+      if (syncBtn && alwaysBtn) {
+        syncBtn.className = `btn-game px-2.5 py-2 rounded-xl font-display font-bold text-xs sm:text-sm border-2 ${
+          !state.studentWordAlwaysVisible
+            ? 'bg-indigo-600 text-white border-indigo-800 shadow-sm'
+            : 'bg-white text-amber-950 border-amber-300 hover:bg-amber-100'
+        }`;
+        alwaysBtn.className = `btn-game px-2.5 py-2 rounded-xl font-display font-bold text-xs sm:text-sm border-2 ${
+          state.studentWordAlwaysVisible
+            ? 'bg-emerald-600 text-white border-emerald-800 shadow-sm'
+            : 'bg-white text-amber-950 border-amber-300 hover:bg-amber-100'
+        }`;
+      }
+
+      const hasNativeHttp = (() => {
+        try {
+          return (
+            (window.location.protocol === 'https:' || window.location.protocol === 'http:') &&
+            Boolean(window.location.host) &&
+            Boolean(window.location.origin) &&
+            window.location.origin !== 'null'
+          );
+        } catch (e) {
+          return false;
+        }
+      })();
+
+      if (urlHint) {
+        if (!hasNativeHttp && !state.customBaseUrl.trim()) {
+          urlHint.textContent = '(paste your hosted link so iPads can open the QR)';
+          urlHint.className = 'font-body font-extrabold text-xs text-rose-600';
+        } else {
+          urlHint.textContent = '(optional override)';
+          urlHint.className = 'font-body font-bold text-xs text-slate-500';
+        }
+      }
+
+      updateSyncBadges(live.ready ? 'live' : (live.mode === 'connecting' ? 'connecting' : 'offline'));
+      renderStudentSubmissionsUI();
+
+      if (!qrBox) return;
+      const shareUrl = buildStudentShareUrl();
+      if (shareUrl === state.lastQrText && qrBox.childElementCount > 0) return;
+      state.lastQrText = shareUrl;
+      qrBox.innerHTML = '';
+
+      if (typeof window.QRCode !== 'undefined' && /^https?:\/\//i.test(shareUrl)) {
+        try {
+          new window.QRCode(qrBox, {
+            text: shareUrl,
+            width: 204,
+            height: 204,
+            colorDark: '#1e1b4b',
+            colorLight: '#ffffff',
+            correctLevel: window.QRCode.CorrectLevel.M
+          });
+        } catch (e) {
+          qrBox.innerHTML = '<p class="text-xs font-bold text-rose-600 text-center px-3">Could not render QR code. Please check your URL.</p>';
+        }
+      } else {
+        qrBox.innerHTML = `
+          <div class="text-center px-3 py-4 max-w-[204px] flex flex-col items-center gap-2">
+            <span class="text-4xl">🌐</span>
+            <p class="text-xs font-extrabold text-indigo-950 leading-snug">
+              Host this file online (or paste your hosted URL on the right) to generate a scannable iPad QR code.
+            </p>
+            <p class="text-[11px] font-bold text-indigo-700">
+              You can tap <strong>Preview Student Screen</strong> right now to test!
+            </p>
+          </div>
+        `;
+      }
+    }
+
+    function openQRModal() {
+      state.qrOpenedOnce = true;
+      document.getElementById('qr-modal')?.classList.remove('hidden');
+      renderQRModalDetails();
+      updateOfflinePinChip();
+    }
+
+    function closeQRModal() {
+      document.getElementById('qr-modal')?.classList.add('hidden');
+    }
+
+    /* ----- Student Mode Workspace & Sync Receivers ----- */
+    function showStudentWaitingCard(message) {
+      state.studentStatusMessage = message;
+      const ws = document.getElementById('student-workspace');
+      if (!ws) return;
+      ws.innerHTML = `
+        <div class="text-center flex flex-col items-center gap-3 py-6">
+          <div class="text-5xl animate-bounce">🏠</div>
+          <p class="font-display font-bold text-xl sm:text-2xl text-amber-950">${escapeHTML(message)}</p>
+        </div>
+      `;
+    }
+
+    function showStudentJoinView(errorMsg = '') {
+      const ws = document.getElementById('student-workspace');
+      if (!ws) return;
+      ws.innerHTML = `
+        <form id="student-join-form" class="w-full max-w-sm flex flex-col items-center gap-3 text-center py-4">
+          <span class="text-5xl">📱</span>
+          <h2 class="font-display font-bold text-2xl text-indigo-950">Join Your Class</h2>
+          <p class="text-sm font-bold text-slate-600">
+            Enter the <strong>6-letter Class Code</strong> or the <strong>3-digit Round PIN</strong> shown on the smartboard.
+          </p>
+          <input id="student-join-input" type="text" maxlength="8" value="${escapeHTML(state.sessionCode)}"
+            placeholder="CODE or PIN"
+            class="w-full px-4 py-3 rounded-2xl border-[3px] border-indigo-300 bg-indigo-50 text-center font-display font-bold text-2xl uppercase tracking-[0.2em] text-indigo-950 focus:outline-none focus:border-indigo-600" />
+          <p id="student-join-error" class="${errorMsg ? '' : 'hidden'} text-xs sm:text-sm font-extrabold text-rose-600">
+            ${escapeHTML(errorMsg)}
+          </p>
+          <div class="w-full flex gap-2">
+            <button type="submit"
+              class="btn-game flex-1 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white border-b-4 border-indigo-900 font-display font-bold text-lg">
+              Join →
+            </button>
+            <button type="button" id="btn-join-practice"
+              class="btn-game px-4 py-3 rounded-2xl bg-amber-300 hover:bg-amber-400 text-amber-950 border-b-4 border-amber-600 font-display font-bold text-lg">
+              🎲
+            </button>
+          </div>
+        </form>
+      `;
+
+      document.getElementById('student-join-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const input = document.getElementById('student-join-input');
+        const errEl = document.getElementById('student-join-error');
+        await handleStudentCodeOrPinSubmit(input?.value || '', errEl);
+      });
+
+      document.getElementById('btn-join-practice')?.addEventListener('click', loadRandomPracticePuzzle);
+    }
+
+    async function handleStudentCodeOrPinSubmit(rawInput, errEl = null) {
+      const raw = String(rawInput || '').trim().toUpperCase();
+      if (/^\d{3}$/.test(raw)) {
+        const decoded = decodeRoundPin(raw);
+        if (!decoded) {
+          if (errEl) {
+            errEl.textContent = `PIN "${raw}" is not valid. Check the 3 digits on the smartboard.`;
+            errEl.classList.remove('hidden');
+          } else {
+            showStudentRoundToast(`❌ Invalid Round PIN "${raw}"`);
+          }
+          return;
+        }
+        const nextRound = (state.studentPuzzleMeta?.round || 0) + 1;
+        applySessionDataToStudent({
+          sessionCode: state.sessionCode || 'OFFLINE',
+          puzzleId: `pin_${raw}_${Date.now()}`,
+          round: nextRound,
+          ...decoded,
+          isOfflinePin: true
+        }, true);
+        return;
+      }
+
+      if (/^[A-Z0-9]{4,8}$/.test(raw)) {
+        state.sessionCode = raw;
+        if (errEl) errEl.classList.add('hidden');
+        showStudentWaitingCard(`Connecting to class ${raw}…`);
+        try { syncChannel?.postMessage({ type: 'REQUEST_STATE', sessionCode: raw }); } catch (err) {}
+        const connected = await connectStudentLiveSync(raw, '');
+        if (!connected && !state.studentPuzzleMeta) {
+          showStudentJoinView(`Could not reach class "${raw}". Make sure the smartboard page is open, or enter the 3-digit Round PIN.`);
+        }
+        return;
+      }
+
+      if (errEl) {
+        errEl.textContent = 'Enter a 6-letter Class Code or 3-digit Round PIN.';
+        errEl.classList.remove('hidden');
+      } else {
+        showStudentRoundToast('Enter a 3-digit Round PIN or 6-letter Class Code.');
+      }
+    }
+
+    function loadRandomPracticePuzzle() {
+      const room = ROOMS[Math.floor(Math.random() * ROOMS.length)];
+      const combo = PRONOUN_COMBOS[Math.floor(Math.random() * PRONOUN_COMBOS.length)];
+      const nextRound = (state.studentPuzzleMeta?.round || 0) + 1;
+      applySessionDataToStudent({
+        sessionCode: 'PRACTICE',
+        puzzleId: `prac_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+        round: nextRound,
+        roomId: room.id,
+        roomName: room.name,
+        pronoun: combo.pronoun,
+        verb: combo.verb,
+        scrambleType: state.studentPuzzleMeta?.scrambleType || 'words',
+        roomWordRevealed: true,
+        isPractice: true
+      }, true);
+    }
+
+    function applySessionDataToStudent(payload, notifyNewRound = false) {
+      if (!payload || !payload.roomName) return;
+      const prev = state.studentPuzzleMeta;
+      const isNewPuzzle = !prev || prev.puzzleId !== payload.puzzleId || prev.scrambleType !== payload.scrambleType;
+      const wasWordHidden = Boolean(prev && !prev.roomWordRevealed);
+      const isWordNowShown = Boolean(payload.roomWordRevealed);
+
+      state.studentPuzzleMeta = {
+        ...payload,
+        roomName: String(payload.roomName).toLowerCase()
+      };
+
+      if (isNewPuzzle) {
+        state.studentScramble = buildScrambleEntry({
+          pronoun: payload.pronoun || 'She',
+          verb: payload.verb || 'is',
+          roomName: payload.roomName,
+          scrambleType: payload.scrambleType === 'letters' ? 'letters' : 'words'
+        });
+        if (state.studentSolvedPuzzleIds.has(payload.puzzleId)) {
+          state.studentScramble.solved = true;
+        }
+        if (notifyNewRound && prev) {
+          showStudentRoundToast(
+            payload.isPractice
+              ? `🎲 Practice Round #${payload.round} ready!`
+              : `🏠 Round #${payload.round} is ready!`
+          );
+          playPopSound();
+        }
+      } else if (wasWordHidden && isWordNowShown) {
+        showStudentRoundToast('👀 Your teacher revealed the room word!');
+        playPopSound();
+      } else if (!wasWordHidden && !isWordNowShown && state.studentScramble && !state.studentScramble.solved) {
+        returnHiddenTargetWordToBank(state.studentScramble);
+      }
+
+      renderStudentWorkspace();
+    }
+
+    async function fetchLatestSessionAsStudent(sessionCode, { feedback = false } = {}) {
+      if (!sessionCode) return false;
+      try {
+        syncChannel?.postMessage({ type: 'REQUEST_STATE', sessionCode });
+      } catch (e) {}
+
+      if (live.mode === 'peer') {
+        return connectPeerAsStudent(sessionCode, { feedback });
+      }
+      if (live.mode === 'ntfy') {
+        return fetchLatestFromNtfy(sessionCode, { feedback });
+      }
+      if (fb.ready && fb.user && fb.mods) {
+        try {
+          const sessionRef = fb.mods.doc(fb.db, 'artifacts', fb.appId, 'public', 'data', 'house_sessions', sessionCode);
+          const docSnap = await fb.mods.getDoc(sessionRef);
+          if (docSnap.exists()) {
+            const prevId = state.studentPuzzleMeta?.puzzleId;
+            const d = docSnap.data();
+            applySessionDataToStudent(d, true);
+            if (feedback && prevId && d.puzzleId === prevId) {
+              showStudentRoundToast('✅ Already on your teacher’s latest house!');
+            }
+            return true;
+          }
+        } catch (e) {}
+      }
+      return false;
+    }
+
+    async function submitStudentSolved() {
+      const meta = state.studentPuzzleMeta;
+      if (!meta || meta.isPractice || meta.isOfflinePin || state.isStudentPreview) return;
+      const record = {
+        studentId: state.studentId,
+        studentName: (state.studentName || '').trim() || 'Student',
+        sessionCode: state.sessionCode,
+        round: meta.round,
+        puzzleId: meta.puzzleId,
+        solvedAt: Date.now()
+      };
+
+      try {
+        syncChannel?.postMessage({ type: 'STUDENT_SOLVED', sessionCode: state.sessionCode, payload: record });
+      } catch (e) {}
+
+      if (live.mode === 'peer' && p2p.studentConn && p2p.studentConn.open) {
+        try { p2p.studentConn.send({ type: 'STUDENT_SOLVED', payload: record }); } catch (e) {}
+        return;
+      }
+
+      if (live.mode === 'ntfy' && live.ready) {
+        try {
+          await publishToNtfy(getNtfyTopics(state.sessionCode).subs, record);
+        } catch (e) {}
+        return;
+      }
+
+      if (live.mode === 'firebase' && fb.ready && fb.user && fb.mods) {
+        const docId = `${state.sessionCode}_r${meta.round}_${state.studentId}`;
+        try {
+          const subRef = fb.mods.doc(fb.db, 'artifacts', fb.appId, 'public', 'data', 'house_submissions', docId);
+          await fb.mods.setDoc(subRef, record);
+        } catch (e) {}
+      }
+    }
+
+    function renderStudentWorkspace() {
+      const ws = document.getElementById('student-workspace');
+      const rEl = document.getElementById('student-round-num');
+      const sEl = document.getElementById('student-score-num');
+      const stEl = document.getElementById('student-streak-num');
+
+      if (sEl) sEl.textContent = String(state.studentScore);
+      if (stEl) stEl.textContent = String(state.studentStreak);
+
+      if (!ws || !state.studentPuzzleMeta || !state.studentScramble) return;
+      const meta = state.studentPuzzleMeta;
+      const entry = state.studentScramble;
+      if (rEl) rEl.textContent = String(meta.round || 1);
+
+      const canSelfToggle = Boolean(meta.isOfflinePin || meta.isPractice || state.isStudentPreview || !isStudentLiveConnected());
+      const revealed = Boolean(meta.roomWordRevealed || entry.solved);
+
+      ws.innerHTML = `
+        <div class="w-full flex flex-col items-center gap-4">
+          <div class="text-center">
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 border border-indigo-200 font-display font-bold text-xs sm:text-sm text-indigo-900">
+              ${entry.scrambleType === 'letters' ? '🔤 Unscramble the room letters' : '📝 Tap the words in the right order'}
+            </span>
+          </div>
+
+          ${buildScrambleMarkup(entry, {
+            roomWordRevealed: revealed,
+            canToggleRoomWord: canSelfToggle,
+            prefix: 'student',
+            waitingHint: 'watch the board',
+            isLarge: false
+          })}
+
+          ${!entry.solved ? `
+            <div class="flex items-center justify-center gap-2 pt-1">
+              <button type="button" id="btn-student-shuffle"
+                class="btn-game px-4 py-2 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-950 border-2 border-sky-400 font-display font-bold text-sm sm:text-base">
+                🔀 Shuffle
+              </button>
+              <button type="button" id="btn-student-clear"
+                class="btn-game px-4 py-2 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-950 border-2 border-rose-400 font-display font-bold text-sm sm:text-base">
+                ↩️ Clear
+              </button>
+            </div>
+          ` : `
+            <p class="text-sm font-extrabold text-emerald-800 text-center">
+              ${state.isStudentPreview
+                ? 'Tap “Next Round →” above to see the next house load automatically.'
+                : isStudentLiveConnected()
+                  ? '✅ Keep this screen open — the next round will appear automatically!'
+                  : '✅ Enter the next 3-digit Round PIN below when your teacher shows a new house.'}
+            </p>
+          `}
+        </div>
+      `;
+
+      ws.querySelectorAll('[data-student-tile]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const outcome = placeScrambleTile(entry, btn.dataset.studentTile, revealed);
+          if (outcome === 'solved') {
+            if (!state.studentSolvedPuzzleIds.has(meta.puzzleId)) {
+              state.studentSolvedPuzzleIds.add(meta.puzzleId);
+              state.studentScore += 10;
+              state.studentStreak += 1;
+            }
+            meta.roomWordRevealed = true;
+            playSuccessChime();
+            launchConfetti();
+            submitStudentSolved();
+            renderStudentWorkspace();
+          } else if (outcome === 'wrong') {
+            state.studentStreak = 0;
+            playWrongBump();
+            renderStudentWorkspace();
+          } else if (outcome === 'placed') {
+            playPopSound();
+            renderStudentWorkspace();
+          }
+        });
+      });
+
+      ws.querySelectorAll('[data-student-slot]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (removePlacedTile(entry, Number(btn.dataset.studentSlot))) {
+            playPopSound();
+            renderStudentWorkspace();
+          }
+        });
+      });
+
+      ws.querySelectorAll('[data-student-toggle-word]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (!canSelfToggle) return;
+          meta.roomWordRevealed = !meta.roomWordRevealed;
+          if (!meta.roomWordRevealed && !entry.solved) {
+            returnHiddenTargetWordToBank(entry);
+          }
+          playPopSound();
+          renderStudentWorkspace();
+        });
+      });
+
+      ws.querySelectorAll('[data-student-play-answer]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (state.muted) setMuted(false);
+          speakText(getAnswerSpeechText(entry.pronoun, entry.verb, entry.roomName), { isAuto: false });
+        });
+      });
+
+      document.getElementById('btn-student-shuffle')?.addEventListener('click', () => {
+        shuffleUnplacedTiles(entry);
+        playPopSound();
+        renderStudentWorkspace();
+      });
+
+      document.getElementById('btn-student-clear')?.addEventListener('click', () => {
+        clearScrambleSlots(entry);
+        playPopSound();
+        renderStudentWorkspace();
+      });
+    }
+
+    function enterStudentPreview() {
+      closeQRModal();
+      state.isStudentMode = true;
+      state.isStudentPreview = true;
+      document.body.classList.remove('board-mode-lock');
+      document.getElementById('board-app')?.classList.add('hidden');
+      document.getElementById('student-app')?.classList.remove('hidden');
+      document.getElementById('student-preview-bar')?.classList.remove('hidden');
+      document.getElementById('btn-exit-student-preview')?.classList.remove('hidden');
+      document.getElementById('btn-preview-next-round')?.classList.remove('hidden');
+
+      updateSyncBadges(live.ready ? 'live' : (live.mode === 'connecting' ? 'connecting' : 'offline'));
+      const payload = getCurrentSessionPayload();
+      if (payload) applySessionDataToStudent(payload, false);
+    }
+
+    function exitStudentPreview() {
+      state.isStudentMode = false;
+      state.isStudentPreview = false;
+      document.body.classList.add('board-mode-lock');
+      document.getElementById('student-app')?.classList.add('hidden');
+      document.getElementById('student-preview-bar')?.classList.add('hidden');
+      document.getElementById('board-app')?.classList.remove('hidden');
+      renderToolbarState();
+      renderHouse();
+      renderScrambleSection();
+      updateSyncBadges(live.ready ? 'live' : (live.mode === 'connecting' ? 'connecting' : 'offline'));
+    }
+
+    /* =========================================================================
+       10. CROSS-TAB BROADCAST CHANNEL & RECONNECT LISTENERS
+       ========================================================================= */
+    if (syncChannel) {
+      syncChannel.onmessage = (e) => {
+        const msg = e.data;
+        if (!msg || typeof msg !== 'object') return;
+        if (state.isStudentMode && !state.isStudentPreview) {
+          if (msg.type === 'SESSION_UPDATE' && msg.sessionCode === state.sessionCode && msg.payload) {
+            state.studentLiveViaChannel = true;
+            updateSyncBadges('live');
+            applySessionDataToStudent(msg.payload, true);
+          }
+        } else if (!state.isStudentMode) {
+          if (msg.type === 'REQUEST_STATE' && msg.sessionCode === state.sessionCode) {
+            publishSessionToCloud();
+          } else if (msg.type === 'STUDENT_SOLVED' && msg.sessionCode === state.sessionCode && msg.payload) {
+            recordIncomingStudentSubmission(msg.payload);
+          }
+        }
+      };
+    }
+
+    function handleResumeConnectivity() {
+      if (state.isStudentMode && !state.isStudentPreview) {
+        requestScreenWakeLock();
+        if (state.sessionCode) {
+          if (live.mode === 'firebase' && fb.ready && fb.user) {
+            subscribeToSessionAsStudent(state.sessionCode);
+            fetchLatestSessionAsStudent(state.sessionCode);
+          } else if (live.mode === 'peer') {
+            connectPeerAsStudent(state.sessionCode);
+          } else if (live.mode === 'ntfy') {
+            subscribeNtfyAsStudent(state.sessionCode);
+            fetchLatestFromNtfy(state.sessionCode);
+          } else {
+            connectStudentLiveSync(state.sessionCode, '');
+          }
+        }
+      } else if (!state.isStudentMode && live.mode === 'peer' && p2p.peer && !p2p.peer.destroyed && p2p.peer.disconnected) {
+        try { p2p.peer.reconnect(); } catch (e) {}
+      }
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') handleResumeConnectivity();
+    });
+    window.addEventListener('online', handleResumeConnectivity);
+    window.addEventListener('resize', resizeConfettiCanvas);
+
+    /* =========================================================================
+       11. UI EVENT WIRING & INITIALIZATION
+       ========================================================================= */
+    function copyTextSafely(text) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        return ok;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function wireEventListeners() {
+      // Main audio & round buttons
+      document.getElementById('btn-speak-question')?.addEventListener('click', () => {
+        speakCurrentQuestion({ isAuto: false });
+      });
+
+      document.getElementById('btn-speak-answer')?.addEventListener('click', () => {
+        speakCurrentAnswer();
+      });
+
+      document.getElementById('btn-new-house')?.addEventListener('click', () => {
+        playPopSound();
+        generateNewHouse(true);
+      });
+
+      document.getElementById('btn-mute')?.addEventListener('click', () => setMuted(!state.muted));
+      document.getElementById('btn-student-mute')?.addEventListener('click', () => setMuted(!state.muted));
+
+      // Fullscreen toggle for classroom smartboards
+      document.getElementById('btn-fullscreen')?.addEventListener('click', () => {
+        try {
+          if (!document.fullscreenElement) {
+            document.documentElement.requestFullscreen?.();
+          } else {
+            document.exitFullscreen?.();
+          }
+        } catch (e) {}
+      });
+
+      document.addEventListener('fullscreenchange', () => {
+        const btn = document.getElementById('btn-fullscreen');
+        if (btn) btn.textContent = document.fullscreenElement ? '🗗 Exit' : '⛶ Full';
+      });
+
+      // People count (1 or 2 max)
+      document.querySelectorAll('.people-count-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const val = Number(btn.dataset.peopleCount);
+          if (val !== 1 && val !== 2) return;
+          state.peopleCount = val;
+          playPopSound();
+          generateNewHouse(true);
+        });
+      });
+
+      // Room count (Random 3-8 or exact 2-8)
+      document.querySelectorAll('.room-count-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const raw = btn.dataset.roomCount;
+          state.roomCountSetting = raw === 'random' ? 'random' : Number(raw);
+          playPopSound();
+          generateNewHouse(true);
+        });
+      });
+
+      // Scramble style (Sentence vs Letters)
+      document.querySelectorAll('.scramble-type-btn').forEach(btn => {
+        btn.addEventListener('click', () => setScrambleType(btn.dataset.scrambleType));
+      });
+
+      // Scramble helpers
+      document.getElementById('btn-scramble-hint')?.addEventListener('click', () => {
+        if (!state.scramble || state.scramble.solved) return;
+        const wasHidden = !isTargetWordRevealed();
+        if (wasHidden) {
+          state.revealedWordRoomIds.add(state.targetRoomId);
+          refreshCurrentRoundPin();
+          renderHouse();
+          publishSessionToCloud();
+        }
+        const outcome = applyScrambleHint(state.scramble);
+        if (outcome === 'solved') {
+          handleBoardRoundSolved();
+        } else if (outcome === 'wrong') {
+          playWrongBump();
+          renderScrambleSection();
+        } else if (outcome === 'placed') {
+          playPopSound();
+          renderScrambleSection();
+        }
+      });
+
+      document.getElementById('btn-scramble-shuffle')?.addEventListener('click', () => {
+        if (!state.scramble || state.scramble.solved) return;
+        shuffleUnplacedTiles(state.scramble);
+        playPopSound();
+        renderScrambleSection();
+      });
+
+      document.getElementById('btn-scramble-clear')?.addEventListener('click', () => {
+        if (!state.scramble || state.scramble.solved) return;
+        clearScrambleSlots(state.scramble);
+        playPopSound();
+        renderScrambleSection();
+      });
+
+      // QR modal controls
+      document.getElementById('btn-open-qr')?.addEventListener('click', openQRModal);
+      document.getElementById('offline-pin-chip')?.addEventListener('click', openQRModal);
+      document.getElementById('btn-close-qr')?.addEventListener('click', closeQRModal);
+      document.getElementById('qr-modal')?.addEventListener('click', (e) => {
+        if (e.target && e.target.id === 'qr-modal') closeQRModal();
+      });
+
+      document.getElementById('btn-student-word-sync')?.addEventListener('click', () => {
+        state.studentWordAlwaysVisible = false;
+        playPopSound();
+        refreshCurrentRoundPin();
+        renderQRModalDetails();
+        publishSessionToCloud();
+      });
+
+      document.getElementById('btn-student-word-always')?.addEventListener('click', () => {
+        state.studentWordAlwaysVisible = true;
+        playPopSound();
+        refreshCurrentRoundPin();
+        renderQRModalDetails();
+        publishSessionToCloud();
+      });
+
+      document.getElementById('qr-custom-base-url')?.addEventListener('input', (e) => {
+        state.customBaseUrl = e.target.value;
+        state.lastQrText = '';
+        try { localStorage.setItem('poth_custom_base_url', state.customBaseUrl); } catch (err) {}
+        renderQRModalDetails();
+      });
+
+      document.getElementById('btn-copy-student-link')?.addEventListener('click', () => {
+        const link = buildStudentShareUrl();
+        const fbEl = document.getElementById('qr-copy-feedback');
+        const copied = copyTextSafely(link);
+        if (fbEl) {
+          fbEl.textContent = copied ? '✅ Student link copied!' : 'Copy the URL directly from your browser address bar.';
+          fbEl.classList.remove('hidden');
+          setTimeout(() => fbEl.classList.add('hidden'), 2600);
+        }
+      });
+
+      document.getElementById('btn-retry-sync')?.addEventListener('click', () => {
+        initHostLiveSync({ preferred: 'auto' });
+      });
+
+      document.getElementById('btn-switch-relay')?.addEventListener('click', () => {
+        const next = live.mode === 'peer' ? 'ntfy' : 'peer';
+        initHostLiveSync({ preferred: next });
+      });
+
+      document.getElementById('btn-preview-student')?.addEventListener('click', enterStudentPreview);
+      document.getElementById('btn-exit-student-preview')?.addEventListener('click', exitStudentPreview);
+      document.getElementById('btn-preview-next-round')?.addEventListener('click', () => {
+        generateNewHouse(false);
+        const payload = getCurrentSessionPayload();
+        if (payload) applySessionDataToStudent(payload, true);
+      });
+
+      // Student mode controls
+      document.getElementById('student-name-input')?.addEventListener('input', (e) => {
+        state.studentName = e.target.value;
+        try { localStorage.setItem('poth_student_name', state.studentName); } catch (err) {}
+      });
+
+      document.getElementById('btn-student-refresh')?.addEventListener('click', () => {
+        if (state.sessionCode) {
+          fetchLatestSessionAsStudent(state.sessionCode, { feedback: true });
+        }
+      });
+
+      document.getElementById('student-offline-pin-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const input = document.getElementById('student-pin-input');
+        const val = input?.value || '';
+        await handleStudentCodeOrPinSubmit(val, null);
+        if (input) input.value = '';
+      });
+
+      document.getElementById('btn-student-practice')?.addEventListener('click', loadRandomPracticePuzzle);
+
+      // Warm up SpeechSynthesis voices list on Safari / Chrome
+      try {
+        if ('speechSynthesis' in window) {
+          window.speechSynthesis.onvoiceschanged = () => { pickFriendlyVoice(); };
+        }
+      } catch (e) {}
+    }
+
+    async function initApp() {
+      wireEventListeners();
+
+      // Restore persistent student ID, nickname, and optional hosted URL
+      try {
+        let sid = localStorage.getItem('poth_student_id');
+        if (!sid) {
+          sid = `stu_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+          localStorage.setItem('poth_student_id', sid);
+        }
+        state.studentId = sid;
+
+        const savedName = localStorage.getItem('poth_student_name');
+        if (savedName) {
+          state.studentName = savedName;
+          const nameInput = document.getElementById('student-name-input');
+          if (nameInput) nameInput.value = savedName;
+        }
+
+        const savedBaseUrl = localStorage.getItem('poth_custom_base_url');
+        if (savedBaseUrl) {
+          state.customBaseUrl = savedBaseUrl;
+          const baseInput = document.getElementById('qr-custom-base-url');
+          if (baseInput) baseInput.value = savedBaseUrl;
+        }
+      } catch (e) {
+        state.studentId = `stu_${Math.random().toString(36).slice(2, 9)}`;
+      }
+
+      const params = new URLSearchParams(window.location.search);
+      const isStudentLink = params.get('student') === '1';
+
+      if (isStudentLink) {
+        state.isStudentMode = true;
+        document.body.classList.remove('board-mode-lock');
+        document.getElementById('board-app')?.classList.add('hidden');
+        document.getElementById('student-app')?.classList.remove('hidden');
+        requestScreenWakeLock();
+
+        state.sessionCode = (params.get('s') || '').trim().toUpperCase();
+        const preferredMode = (params.get('m') || '').trim().toLowerCase();
+        const initialPin = (params.get('pin') || '').trim();
+        const initialRound = Math.max(1, parseInt(params.get('r') || '1', 10) || 1);
+
+        let loadedInitial = false;
+        if (initialPin) {
+          const decoded = decodeRoundPin(initialPin);
+          if (decoded) {
+            applySessionDataToStudent({
+              sessionCode: state.sessionCode || 'OFFLINE',
+              puzzleId: `init_${initialRound}_${initialPin}`,
+              round: initialRound,
+              ...decoded
+            }, false);
+            loadedInitial = true;
+          }
+        }
+
+        if (!loadedInitial && state.sessionCode) {
+          showStudentWaitingCard(`Connecting to class ${state.sessionCode}…`);
+        }
+
+        // Check same-browser host tab first
+        if (state.sessionCode) {
+          try { syncChannel?.postMessage({ type: 'REQUEST_STATE', sessionCode: state.sessionCode }); } catch (e) {}
+        }
+
+        const synced = state.sessionCode
+          ? await connectStudentLiveSync(state.sessionCode, preferredMode)
+          : false;
+
+        if (!synced && !loadedInitial && !state.studentLiveViaChannel) {
+          showStudentJoinView(
+            state.sessionCode
+              ? `Could not auto-connect to class "${state.sessionCode}". Tap Join to retry or enter the 3-digit Round PIN.`
+              : ''
+          );
+        }
+      } else {
+        state.sessionCode = createSessionCode();
+        generateNewHouse(true);
+        await initHostLiveSync({ preferred: 'auto' });
+      }
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initApp);
+    } else {
+      initApp();
+    }
+  </script>
+</body>
+</html>
