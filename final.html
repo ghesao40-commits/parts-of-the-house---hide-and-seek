@@ -1,0 +1,3086 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Parts of the House — Interactive Storybook Game</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- QR Code Generator for Classroom Smartboard Sharing -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <!-- Storybook-friendly Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --font-display: 'Fredoka', sans-serif;
+      --font-body: 'Nunito', sans-serif;
+    }
+
+    body {
+      font-family: var(--font-body);
+      background: linear-gradient(180deg, #bde8ff 0%, #e4f6ff 55%, #b8e994 55%, #8fd16a 100%);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    h1, h2, h3, .font-display {
+      font-family: var(--font-display);
+    }
+
+    /* Animated Clouds */
+    @keyframes floatCloud {
+      0% { transform: translateX(-10px); }
+      50% { transform: translateX(18px); }
+      100% { transform: translateX(-10px); }
+    }
+    .cloud-slow { animation: floatCloud 14s ease-in-out infinite; }
+    .cloud-med { animation: floatCloud 10s ease-in-out infinite reverse; }
+
+    /* Chimney Smoke */
+    @keyframes smokeRise {
+      0% { transform: translateY(0) scale(0.7); opacity: 0.7; }
+      100% { transform: translateY(-28px) scale(1.4); opacity: 0; }
+    }
+    .smoke-1 { animation: smokeRise 3s ease-out infinite; }
+    .smoke-2 { animation: smokeRise 3s ease-out 1.5s infinite; }
+
+    /* Gentle Shake for Wrong Guess */
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-7px) rotate(-1deg); }
+      40% { transform: translateX(7px) rotate(1deg); }
+      60% { transform: translateX(-5px); }
+      80% { transform: translateX(5px); }
+    }
+    .animate-shake {
+      animation: shake 0.42s ease-in-out;
+    }
+
+    /* Pop-in for Revealed Character */
+    @keyframes popBounce {
+      0% { transform: scale(0.3) translateY(20px); opacity: 0; }
+      65% { transform: scale(1.12) translateY(-4px); opacity: 1; }
+      100% { transform: scale(1) translateY(0); opacity: 1; }
+    }
+    .animate-pop {
+      animation: popBounce 0.48s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    /* Room Card Door Curtain Transition */
+    .room-door {
+      transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.3s ease;
+      transform-origin: left center;
+    }
+    .room-door.opened {
+      transform: perspective(600px) rotateY(-88deg);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* Tactile Game Buttons */
+    .btn-game {
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+    .btn-game:active {
+      transform: translateY(2px);
+    }
+
+    /* Sound Wave Animation while Speaking */
+    @keyframes soundBar {
+      0%, 100% { transform: scaleY(0.35); }
+      50% { transform: scaleY(1); }
+    }
+    .sound-wave-bar {
+      width: 3px;
+      height: 14px;
+      border-radius: 9999px;
+      background-color: currentColor;
+      transform-origin: center;
+      animation: soundBar 0.7s ease-in-out infinite;
+    }
+    .sound-wave-bar:nth-child(2) { animation-delay: 0.15s; height: 18px; }
+    .sound-wave-bar:nth-child(3) { animation-delay: 0.3s; height: 12px; }
+
+    /* Gentle Attention Pulse for Listen Button */
+    @keyframes listenPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(14, 165, 233, 0.55); }
+      50% { box-shadow: 0 0 0 10px rgba(14, 165, 233, 0); }
+    }
+    .listen-attention {
+      animation: listenPulse 1.8s ease-in-out infinite;
+    }
+
+    /* Confetti Canvas */
+    #confetti-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 60;
+    }
+
+    /* Fit-to-Viewport Smartboard Lock (Desktop, Laptop, Tablet & Smartboard) */
+    @media (min-width: 768px) and (min-height: 560px) {
+      html, body {
+        height: 100dvh;
+        overflow: hidden;
+      }
+      #app-shell {
+        height: 100dvh;
+        overflow: hidden;
+      }
+    }
+  </style>
+</head>
+<body class="text-amber-950 selection:bg-amber-200">
+  <!-- Confetti Overlay -->
+  <canvas id="confetti-canvas"></canvas>
+
+  <!-- Decorative Sky Elements -->
+  <div class="fixed inset-x-0 top-0 h-56 pointer-events-none overflow-hidden z-0">
+    <!-- Sun -->
+    <div class="absolute top-3 right-6 sm:right-12 w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-amber-300 shadow-[0_0_40px_12px_rgba(253,224,71,0.55)] border-4 border-amber-200"></div>
+    <!-- Clouds -->
+    <svg class="cloud-slow absolute top-6 left-6 w-24 sm:w-32 text-white/85" viewBox="0 0 140 60" fill="currentColor">
+      <path d="M25 50h85a20 20 0 0 0 4-39.6A28 28 0 0 0 60 12a22 22 0 0 0-33 14A16 16 0 0 0 25 50z"/>
+    </svg>
+    <svg class="cloud-med absolute top-12 left-1/3 w-20 sm:w-28 text-white/75 hidden sm:block" viewBox="0 0 140 60" fill="currentColor">
+      <path d="M25 50h85a20 20 0 0 0 4-39.6A28 28 0 0 0 60 12a22 22 0 0 0-33 14A16 16 0 0 0 25 50z"/>
+    </svg>
+  </div>
+
+  <!-- Main App Container (Fit-to-Screen Smartboard Layout) -->
+  <div id="app-shell" class="relative z-10 max-w-[1600px] w-full min-h-[100dvh] mx-auto px-2.5 sm:px-5 lg:px-6 py-2 sm:py-2.5 flex flex-col gap-2 sm:gap-2.5">
+
+    <!-- Unified Compact Top Toolbar (Header + Stats + Audio + People & Rooms) -->
+    <header class="shrink-0 bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl shadow-lg border-2 border-amber-200/90 px-3 py-2 sm:px-4 sm:py-2.5 flex flex-col gap-2">
+
+      <!-- Row 1: Title, Stats & Primary Smartboard Action Buttons -->
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-rose-400 to-orange-400 flex items-center justify-center shadow-md text-white shrink-0">
+            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 10.5L12 3l9 7.5"/>
+              <path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/>
+              <path d="M9 21v-6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v6"/>
+            </svg>
+          </div>
+          <h1 class="text-xl sm:text-2xl lg:text-3xl font-bold text-amber-900 leading-none">Parts of the House</h1>
+
+          <!-- Compact Stats Pills -->
+          <div class="hidden sm:flex items-center gap-1.5 ml-1">
+            <div class="flex items-center gap-1 bg-sky-50 border-2 border-sky-200 px-2.5 py-0.5 rounded-xl text-sm lg:text-base font-extrabold text-sky-900">
+              <span class="text-sky-600">R</span>
+              <span id="stat-round" class="font-display">1</span>
+            </div>
+            <div class="flex items-center gap-1 bg-emerald-50 border-2 border-emerald-200 px-2.5 py-0.5 rounded-xl text-sm lg:text-base font-extrabold text-emerald-900">
+              <span class="text-emerald-600">★</span>
+              <span id="stat-score" class="font-display">0</span>
+            </div>
+            <div class="flex items-center gap-1 bg-amber-50 border-2 border-amber-200 px-2.5 py-0.5 rounded-xl text-sm lg:text-base font-extrabold text-amber-900">
+              <span>🔥</span>
+              <span id="stat-streak" class="font-display">0</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Primary Audio, House & System Buttons -->
+        <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <button id="btn-speak" type="button" title="Play spoken question"
+            class="btn-game px-3.5 sm:px-5 py-1.5 sm:py-2 rounded-xl sm:rounded-2xl bg-gradient-to-b from-sky-400 to-sky-500 hover:from-sky-500 hover:to-sky-600 text-white border-b-4 border-sky-700 font-display font-bold text-base sm:text-lg shadow-md flex items-center gap-2">
+            <span id="listen-icon" class="text-lg leading-none">🔊</span>
+            <span id="listen-wave" class="hidden items-center gap-1 h-4" aria-hidden="true">
+              <span class="sound-wave-bar"></span>
+              <span class="sound-wave-bar"></span>
+              <span class="sound-wave-bar"></span>
+            </span>
+            <span id="listen-text">Listen</span>
+          </button>
+
+          <button id="btn-speak-answer" type="button" title="Play spoken answer"
+            class="btn-game px-3.5 sm:px-5 py-1.5 sm:py-2 rounded-xl sm:rounded-2xl bg-gradient-to-b from-emerald-400 to-emerald-500 hover:from-emerald-500 hover:to-emerald-600 text-white border-b-4 border-emerald-700 font-display font-bold text-base sm:text-lg shadow-md flex items-center gap-2">
+            <span id="answer-icon" class="text-lg leading-none">🗣️</span>
+            <span id="answer-wave" class="hidden items-center gap-1 h-4" aria-hidden="true">
+              <span class="sound-wave-bar"></span>
+              <span class="sound-wave-bar"></span>
+              <span class="sound-wave-bar"></span>
+            </span>
+            <span id="answer-text">Play Answer</span>
+          </button>
+
+          <button id="btn-new-house" type="button"
+            class="btn-game px-3.5 sm:px-5 py-1.5 sm:py-2 rounded-xl sm:rounded-2xl bg-gradient-to-b from-amber-400 to-orange-500 hover:from-amber-500 hover:to-orange-600 text-white border-b-4 border-orange-700 font-display font-bold text-base sm:text-lg shadow-md">
+            🏠 New House
+          </button>
+
+          <button id="btn-open-qr" type="button" title="Show QR code for students to rearrange words on their own screen"
+            class="btn-game px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-xl sm:rounded-2xl bg-gradient-to-b from-indigo-500 to-violet-600 hover:from-indigo-600 hover:to-violet-700 text-white border-b-4 border-indigo-800 font-display font-bold text-base sm:text-lg shadow-md flex items-center gap-1.5">
+            <span>📱</span>
+            <span>Student QR</span>
+            <span id="qr-solved-badge" class="hidden ml-0.5 px-2 py-0.5 rounded-full bg-emerald-400 text-emerald-950 text-xs font-extrabold shadow-sm">0</span>
+          </button>
+
+          <button id="btn-sound-toggle" type="button" aria-label="Toggle Sound" title="Toggle Sound"
+            class="btn-game px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-amber-100 hover:bg-amber-200 border-2 border-amber-300 text-amber-950 shadow-sm flex items-center gap-1.5 text-sm sm:text-base font-extrabold">
+            <span id="sound-icon">🔊</span>
+            <span class="hidden xl:inline" id="sound-label">Sound On</span>
+          </button>
+
+          <button id="btn-fullscreen" type="button" aria-label="Toggle Fullscreen" title="Toggle Smartboard Fullscreen"
+            class="btn-game px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border-2 border-slate-300 text-slate-800 shadow-sm flex items-center gap-1 text-sm sm:text-base font-extrabold">
+            <span>⛶</span>
+            <span class="hidden xl:inline">Full</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Row 2: People (1-2) & Room Count (Random or 2-8) -->
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-amber-100">
+        <!-- People Count Selector (Max 2) -->
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="font-display font-bold text-sm sm:text-base text-amber-900 mr-0.5">People:</span>
+          <button type="button" data-people="1"
+            class="people-btn btn-game px-3 py-1 rounded-xl font-display font-bold text-sm sm:text-base border-2 transition-all">
+            👤 1
+          </button>
+          <button type="button" data-people="2"
+            class="people-btn btn-game px-3 py-1 rounded-xl font-display font-bold text-sm sm:text-base border-2 transition-all">
+            👥 2
+          </button>
+        </div>
+
+        <!-- Room Count Selector -->
+        <div class="flex flex-wrap items-center gap-1 sm:gap-1.5">
+          <span class="font-display font-bold text-sm sm:text-base text-amber-900 mr-0.5">Rooms:</span>
+          <button type="button" data-rooms="random"
+            class="room-count-btn btn-game px-3 py-1 rounded-xl font-display font-bold text-sm sm:text-base border-2 transition-all">
+            🎲 Random
+          </button>
+          <button type="button" data-rooms="2"
+            class="room-count-btn btn-game min-w-[36px] px-2.5 py-1 rounded-xl font-display font-bold text-sm sm:text-base border-2 transition-all">2</button>
+          <button type="button" data-rooms="3"
+            class="room-count-btn btn-game min-w-[36px] px-2.5 py-1 rounded-xl font-display font-bold text-sm sm:text-base border-2 transition-all">3</button>
+          <button type="button" data-rooms="4"
+            class="room-count-btn btn-game min-w-[36px] px-2.5 py-1 rounded-xl font-display font-bold text-sm sm:text-base border-2 transition-all">4</button>
+          <button type="button" data-rooms="5"
+            class="room-count-btn btn-game min-w-[36px] px-2.5 py-1 rounded-xl font-display font-bold text-sm sm:text-base border-2 transition-all">5</button>
+          <button type="button" data-rooms="6"
+            class="room-count-btn btn-game min-w-[36px] px-2.5 py-1 rounded-xl font-display font-bold text-sm sm:text-base border-2 transition-all">6</button>
+          <button type="button" data-rooms="7"
+            class="room-count-btn btn-game min-w-[36px] px-2.5 py-1 rounded-xl font-display font-bold text-sm sm:text-base border-2 transition-all">7</button>
+          <button type="button" data-rooms="8"
+            class="room-count-btn btn-game min-w-[36px] px-2.5 py-1 rounded-xl font-display font-bold text-sm sm:text-base border-2 transition-all">8</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Architectural Cutaway House Stage (Auto-Scales to Fit Viewport Without Scrolling) -->
+    <main class="relative flex-1 min-h-0 w-full flex items-center justify-center py-0.5">
+      <div id="house-scene" class="flex flex-col md:flex-row items-center md:items-end justify-center gap-3 md:gap-4 w-full h-full min-h-0">
+
+        <!-- Main House + Attached Garage Wrapper -->
+        <div class="flex flex-col md:flex-row items-center md:items-end justify-center w-full md:flex-1 min-w-0 h-full min-h-0 max-w-6xl">
+
+          <!-- Main Interior House Structure -->
+          <div id="main-house-wrapper" class="w-full flex-1 min-w-0 h-full min-h-0 flex flex-col items-center justify-end">
+            <!-- Sleek Pitched Roof & Chimney -->
+            <div class="relative w-[103%] h-9 sm:h-11 -mb-1 z-10 shrink-0 select-none pointer-events-none">
+              <!-- Chimney -->
+              <div class="absolute right-[15%] -top-1 w-9 sm:w-11 h-9 sm:h-11 bg-gradient-to-b from-rose-700 to-rose-800 border-2 border-rose-950 rounded-t-md shadow-md">
+                <div class="w-full h-2 bg-rose-900 rounded-t-sm"></div>
+                <!-- Smoke puffs -->
+                <div class="smoke-1 absolute -top-3 left-1.5 w-3.5 h-3.5 rounded-full bg-white/80"></div>
+                <div class="smoke-2 absolute -top-4 left-4 w-4 h-4 rounded-full bg-white/70"></div>
+              </div>
+              <!-- Roof Triangle SVG -->
+              <svg viewBox="0 0 600 72" class="w-full h-full drop-shadow-md" preserveAspectRatio="none">
+                <polygon points="300,4 8,70 592,70" fill="#d9534f" stroke="#7f1d1d" stroke-width="5" stroke-linejoin="round" />
+                <line x1="120" y1="48" x2="480" y2="48" stroke="#b93835" stroke-width="2.5" stroke-dasharray="14 10" />
+                <line x1="205" y1="28" x2="395" y2="28" stroke="#b93835" stroke-width="2.5" stroke-dasharray="12 10" />
+              </svg>
+              <!-- Perfectly Circular Attic Window Overlay -->
+              <div class="absolute left-1/2 top-[56%] -translate-x-1/2 -translate-y-1/2 w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-amber-100 border-[3px] border-amber-900 shadow-inner">
+                <div class="absolute inset-y-0 left-1/2 -translate-x-1/2 w-[2px] bg-amber-900"></div>
+                <div class="absolute inset-x-0 top-1/2 -translate-y-1/2 h-[2px] bg-amber-900"></div>
+              </div>
+            </div>
+
+            <!-- House Cutaway Frame -->
+            <div class="w-full flex-1 min-h-0 bg-[#784421] p-2 sm:p-2.5 rounded-b-2xl rounded-t-sm shadow-2xl border-4 border-[#542e14] flex flex-col">
+              <div id="interior-grid" class="flex-1 min-h-0 h-full grid gap-2 sm:gap-2.5 bg-[#5c3317] p-2 sm:p-2.5 rounded-xl">
+                <!-- Interior Room Cards Injected Here -->
+              </div>
+            </div>
+            <!-- House Foundation -->
+            <div class="w-[102%] h-3 sm:h-3.5 shrink-0 bg-stone-400 border-2 border-stone-600 rounded-b-lg shadow-md"></div>
+          </div>
+
+          <!-- Attached Garage Bay (Only rendered when 'garage' is in currentRooms) -->
+          <div id="garage-slot" class="hidden w-full max-w-[320px] md:w-52 lg:w-60 xl:w-64 md:-ml-2 mt-3 md:mt-0 flex-col items-center justify-end shrink-0">
+            <!-- Slanted Garage Roof -->
+            <div class="w-[104%] h-6 sm:h-7 shrink-0 bg-gradient-to-b from-[#c94a46] to-[#a93226] border-2 border-[#7f1d1d] rounded-t-xl shadow-md -mb-1 z-10"></div>
+            <div class="w-full flex-1 min-h-0 bg-[#784421] p-2 rounded-b-2xl border-4 border-[#542e14] shadow-xl flex flex-col">
+              <div id="garage-container" class="w-full flex-1 min-h-0 flex flex-col"></div>
+            </div>
+            <div class="w-[102%] h-3 sm:h-3.5 shrink-0 bg-stone-400 border-2 border-stone-600 rounded-b-lg shadow-md"></div>
+          </div>
+        </div>
+
+        <!-- Outdoor Yard Area (Only rendered when 'yard' is in currentRooms) -->
+        <div id="yard-slot" class="hidden w-full max-w-[320px] md:w-52 lg:w-60 xl:w-64 flex-col items-center justify-end shrink-0">
+          <div class="w-full flex-1 min-h-0 bg-emerald-600/25 backdrop-blur-[2px] p-2 rounded-3xl border-4 border-dashed border-emerald-700/45 shadow-lg flex flex-col">
+            <div id="yard-container" class="w-full flex-1 min-h-0 flex flex-col"></div>
+          </div>
+        </div>
+
+      </div>
+    </main>
+
+    <!-- Compact Bottom Scrambled Answers Section (Always Shown & Fits in Viewport) -->
+    <section id="answer-scramble-section"
+      class="shrink-0 bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl shadow-xl border-4 border-amber-300 px-3 py-2.5 sm:px-5 sm:py-3 flex flex-col gap-2">
+      <div id="scramble-header-row" class="flex flex-wrap items-center justify-between gap-2 border-b-2 border-amber-100 pb-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xl sm:text-2xl">🧩</span>
+          <h2 id="scramble-heading" class="font-display font-bold text-lg sm:text-xl lg:text-2xl text-amber-950 mr-1">
+            Unscramble
+          </h2>
+
+          <!-- Sentence / Letters Mode Switcher -->
+          <div class="flex items-center gap-1.5">
+            <button type="button" data-scramble-type="words"
+              class="scramble-type-btn btn-game px-3 py-1 rounded-xl font-display font-bold text-sm sm:text-base border-2 transition-all">
+              📝 Sentence
+            </button>
+            <button type="button" data-scramble-type="letters"
+              class="scramble-type-btn btn-game px-3 py-1 rounded-xl font-display font-bold text-sm sm:text-base border-2 transition-all">
+              🔤 Letters
+            </button>
+          </div>
+        </div>
+
+        <!-- Helper Action Buttons (Inline in Header to Save Vertical Space) -->
+        <div id="scramble-helper-actions" class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <button id="btn-scramble-hint" type="button"
+            class="btn-game px-3 py-1 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 border-2 border-amber-300 font-display font-bold text-sm sm:text-base shadow-sm">
+            💡 Hint
+          </button>
+          <button id="btn-scramble-shuffle" type="button"
+            class="btn-game px-3 py-1 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-950 border-2 border-sky-300 font-display font-bold text-sm sm:text-base shadow-sm">
+            🔀 Shuffle
+          </button>
+          <button id="btn-scramble-clear" type="button"
+            class="btn-game px-3 py-1 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-950 border-2 border-rose-300 font-display font-bold text-sm sm:text-base shadow-sm">
+            ↩️ Clear
+          </button>
+        </div>
+      </div>
+
+      <!-- Dynamically Populated Scrambled Answer Card (Always Visible) -->
+      <div id="scramble-cards-grid" class="grid grid-cols-1 gap-2"></div>
+    </section>
+
+  </div>
+
+  <!-- Teacher QR Code Classroom Modal -->
+  <div id="qr-modal" class="hidden fixed inset-0 z-50 bg-amber-950/65 backdrop-blur-sm p-3 sm:p-6 flex items-center justify-center">
+    <div class="bg-white rounded-3xl border-4 border-indigo-300 shadow-2xl max-w-3xl w-full max-h-[92dvh] overflow-y-auto p-4 sm:p-6 flex flex-col gap-4 animate-pop">
+      <!-- Modal Header -->
+      <div class="flex items-center justify-between gap-3 border-b-2 border-indigo-100 pb-3">
+        <div class="flex items-center gap-2.5">
+          <span class="text-3xl">📱</span>
+          <div>
+            <h2 class="font-display font-bold text-2xl sm:text-3xl text-indigo-950 leading-tight">Student Rearrange Screen</h2>
+            <p class="text-sm sm:text-base text-slate-600 font-bold">Scan to rearrange the words on phones or tablets</p>
+          </div>
+        </div>
+        <button id="btn-close-qr" type="button" aria-label="Close QR Modal"
+          class="btn-game w-11 h-11 rounded-2xl bg-rose-100 hover:bg-rose-200 text-rose-800 border-2 border-rose-300 font-display font-bold text-xl flex items-center justify-center shrink-0">
+          ✕
+        </button>
+      </div>
+
+      <!-- Modal Body -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5 items-center">
+        <!-- Large Scannable QR Code Column -->
+        <div class="flex flex-col items-center justify-center bg-indigo-50/70 rounded-2xl border-2 border-indigo-200 p-4 gap-3">
+          <div id="qr-code-box" class="bg-white p-3.5 rounded-2xl shadow-md border-4 border-indigo-200 flex items-center justify-center min-w-[236px] min-h-[236px]"></div>
+          <div class="flex flex-wrap items-center justify-center gap-2">
+            <span class="px-3 py-1 rounded-xl bg-indigo-900 text-white font-display font-bold text-base tracking-widest shadow-sm">
+              CODE: <span id="qr-session-code">------</span>
+            </span>
+            <span id="qr-sync-status" class="px-3 py-1 rounded-xl bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold text-xs sm:text-sm">
+              🔗 Ready
+            </span>
+          </div>
+        </div>
+
+        <!-- Classroom Controls & Link Column -->
+        <div class="flex flex-col gap-3">
+          <!-- Room Word Visibility Setting for Student Devices -->
+          <div class="bg-amber-50 rounded-2xl border-2 border-amber-200 p-3">
+            <div class="font-display font-bold text-base text-amber-950 mb-1.5">Room Word on Student Screens:</div>
+            <div class="grid grid-cols-2 gap-2">
+              <button id="btn-student-word-sync" type="button"
+                class="btn-game px-2.5 py-1.5 rounded-xl font-display font-bold text-sm border-2 transition-all">
+                🔄 Sync w/ Board
+              </button>
+              <button id="btn-student-word-always" type="button"
+                class="btn-game px-2.5 py-1.5 rounded-xl font-display font-bold text-sm border-2 transition-all">
+                👁️ Always Visible
+              </button>
+            </div>
+          </div>
+
+          <!-- Live Student Progress -->
+          <div class="bg-emerald-50 rounded-2xl border-2 border-emerald-200 p-3">
+            <div class="flex items-center justify-between mb-1">
+              <span class="font-display font-bold text-base text-emerald-950">🎓 Students Solved (Round <span id="qr-round-num">1</span>)</span>
+              <span id="qr-solved-count" class="px-2.5 py-0.5 rounded-full bg-emerald-600 text-white font-display font-bold text-sm">0</span>
+            </div>
+            <div id="qr-students-list" class="text-sm font-bold text-emerald-800 max-h-20 overflow-y-auto flex flex-wrap gap-1.5">
+              <span class="text-emerald-700/75 font-semibold">Waiting for students to solve...</span>
+            </div>
+          </div>
+
+          <!-- Optional Custom Hosted URL Note (Shown when running in local/iframe preview) -->
+          <div id="qr-host-warning" class="hidden bg-sky-50 rounded-2xl border-2 border-sky-200 p-2.5 text-xs font-bold text-sky-900">
+            <label for="qr-custom-base-url" class="block mb-1">Hosted Page URL (optional — paste if sharing from a preview):</label>
+            <input id="qr-custom-base-url" type="url" placeholder="https://your-site.com/parts_of_the_house.html"
+              class="w-full px-2.5 py-1.5 rounded-lg bg-white border-2 border-sky-300 text-slate-800 text-xs font-semibold focus:outline-none focus:border-indigo-500" />
+          </div>
+
+          <!-- Shareable Link + Copy + Preview -->
+          <div class="flex flex-col gap-2">
+            <div class="flex items-center gap-1.5">
+              <input id="qr-share-link" type="text" readonly
+                class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-100 border-2 border-slate-200 text-slate-700 text-xs sm:text-sm font-bold truncate focus:outline-none" />
+              <button id="btn-copy-qr-link" type="button"
+                class="btn-game shrink-0 px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white border-b-4 border-sky-700 font-display font-bold text-sm shadow-sm">
+                📋 Copy
+              </button>
+            </div>
+            <button id="btn-preview-student" type="button"
+              class="btn-game w-full py-2.5 rounded-2xl bg-gradient-to-b from-emerald-400 to-emerald-500 hover:from-emerald-500 hover:to-emerald-600 text-white border-b-4 border-emerald-700 font-display font-bold text-base sm:text-lg shadow-md">
+              👀 Preview Student Screen
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dedicated Student Rearrange Screen (Shown when scanning QR or previewing) -->
+  <div id="student-app-shell" class="hidden relative z-20 max-w-3xl w-full min-h-[100dvh] mx-auto px-3 sm:px-6 py-4 sm:py-6 flex flex-col justify-between gap-4">
+    <!-- Student Top Bar -->
+    <header class="bg-white/95 backdrop-blur-md rounded-3xl shadow-lg border-2 border-indigo-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
+      <div class="flex items-center gap-2.5">
+        <button id="btn-exit-student-preview" type="button"
+          class="hidden btn-game px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 border-2 border-amber-300 font-display font-bold text-sm sm:text-base">
+          ← Smartboard
+        </button>
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-500 flex items-center justify-center text-white text-xl shadow-md shrink-0">
+          🧩
+        </div>
+        <div>
+          <h1 class="font-display font-bold text-xl sm:text-2xl text-indigo-950 leading-tight">Rearrange the Words</h1>
+          <div class="flex items-center gap-2 text-xs sm:text-sm font-extrabold text-indigo-700">
+            <span>Round <span id="student-round-num">1</span></span>
+            <span>•</span>
+            <span id="student-sync-label">Connected</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <input id="student-name-input" type="text" maxlength="18" placeholder="Your name..."
+          class="w-32 sm:w-40 px-3 py-1.5 rounded-xl bg-indigo-50 border-2 border-indigo-200 text-indigo-950 font-bold text-sm focus:outline-none focus:border-indigo-500" />
+        <button id="btn-student-sound" type="button" title="Toggle Sound"
+          class="btn-game px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 border-2 border-amber-300 text-amber-950 font-bold text-base">
+          <span id="student-sound-icon">🔊</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Student Interactive Unscramble Card -->
+    <main class="flex-1 flex flex-col justify-center gap-3">
+      <section class="bg-white/95 backdrop-blur-md rounded-3xl shadow-xl border-4 border-amber-300 p-4 sm:p-6 flex flex-col gap-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b-2 border-amber-100 pb-3">
+          <div class="flex items-center gap-2">
+            <span id="student-mode-badge" class="px-3 py-1 rounded-xl bg-indigo-100 text-indigo-900 border-2 border-indigo-200 font-display font-bold text-sm sm:text-base">
+              📝 Sentence
+            </span>
+            <button id="btn-student-listen" type="button"
+              class="hidden btn-game px-3.5 py-1 rounded-xl bg-sky-500 hover:bg-sky-600 text-white border-b-4 border-sky-700 font-display font-bold text-sm sm:text-base shadow-sm">
+              🔊 Listen
+            </button>
+          </div>
+
+          <div id="student-helper-actions" class="flex items-center gap-2">
+            <button id="btn-student-shuffle" type="button"
+              class="btn-game px-3.5 py-1.5 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-950 border-2 border-sky-300 font-display font-bold text-sm sm:text-base shadow-sm">
+              🔀 Shuffle
+            </button>
+            <button id="btn-student-clear" type="button"
+              class="btn-game px-3.5 py-1.5 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-950 border-2 border-rose-300 font-display font-bold text-sm sm:text-base shadow-sm">
+              ↩️ Clear
+            </button>
+          </div>
+        </div>
+
+        <!-- Student Puzzle Slots & Scrambled Tiles -->
+        <div id="student-scramble-container" class="flex flex-col gap-4"></div>
+      </section>
+    </main>
+
+    <!-- Student Footer Hint -->
+    <footer class="text-center text-xs sm:text-sm font-extrabold text-emerald-950/80 bg-white/75 backdrop-blur-sm rounded-2xl px-4 py-2 border border-emerald-200/80">
+      <span id="student-footer-status">Tap the words in order to build the answer!</span>
+    </footer>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    /* =========================================================================
+       1. DATA DEFINITIONS: EXACT 8 ROOMS & 6 FAMILY MEMBERS
+       ========================================================================= */
+
+    const ROOM_POOL = [
+      {
+        id: 'kitchen',
+        name: 'kitchen',
+        bg: 'bg-amber-50',
+        wall: '#fef3c7',
+        floor: '#d97706',
+        doorColor: 'from-amber-400 to-amber-500',
+        placement: 'interior',
+        svg: `
+          <svg viewBox="0 0 220 140" class="w-full h-full" preserveAspectRatio="xMidYMid slice">
+            <!-- Wall & Tile Backsplash -->
+            <rect width="220" height="105" fill="#fffbeb"/>
+            <rect y="62" width="220" height="43" fill="#fde68a" opacity="0.6"/>
+            <!-- Checkered Floor -->
+            <rect y="105" width="220" height="35" fill="#f59e0b"/>
+            <rect x="0" y="105" width="28" height="35" fill="#fef3c7" opacity="0.5"/>
+            <rect x="56" y="105" width="28" height="35" fill="#fef3c7" opacity="0.5"/>
+            <rect x="112" y="105" width="28" height="35" fill="#fef3c7" opacity="0.5"/>
+            <rect x="168" y="105" width="28" height="35" fill="#fef3c7" opacity="0.5"/>
+            <!-- Fridge -->
+            <rect x="14" y="24" width="44" height="86" rx="6" fill="#e0f2fe" stroke="#0284c7" stroke-width="2.5"/>
+            <line x1="14" y1="54" x2="58" y2="54" stroke="#0284c7" stroke-width="2"/>
+            <line x1="50" y1="34" x2="50" y2="46" stroke="#0369a1" stroke-width="3" stroke-linecap="round"/>
+            <line x1="50" y1="62" x2="50" y2="80" stroke="#0369a1" stroke-width="3" stroke-linecap="round"/>
+            <!-- Upper Cabinets -->
+            <rect x="72" y="14" width="60" height="28" rx="3" fill="#d97706" stroke="#92400e" stroke-width="2"/>
+            <line x1="102" y1="14" x2="102" y2="42" stroke="#92400e" stroke-width="2"/>
+            <!-- Stove & Oven -->
+            <rect x="72" y="66" width="56" height="44" rx="3" fill="#f8fafc" stroke="#475569" stroke-width="2.5"/>
+            <rect x="80" y="76" width="40" height="24" rx="3" fill="#334155"/>
+            <circle cx="82" cy="71" r="2.5" fill="#ef4444"/>
+            <circle cx="94" cy="71" r="2.5" fill="#475569"/>
+            <circle cx="106" cy="71" r="2.5" fill="#475569"/>
+            <circle cx="118" cy="71" r="2.5" fill="#475569"/>
+            <!-- Pot on Stove -->
+            <rect x="86" y="54" width="22" height="12" rx="2" fill="#ef4444" stroke="#991b1b" stroke-width="2"/>
+            <line x1="82" y1="57" x2="112" y2="57" stroke="#991b1b" stroke-width="2.5" stroke-linecap="round"/>
+            <!-- Counter & Sink -->
+            <rect x="134" y="66" width="72" height="44" rx="3" fill="#d97706" stroke="#92400e" stroke-width="2"/>
+            <rect x="132" y="62" width="76" height="6" rx="2" fill="#fed7aa" stroke="#92400e" stroke-width="1.5"/>
+            <path d="M168 62 v-10 a6 6 0 0 1 12 0 v4" fill="none" stroke="#64748b" stroke-width="3" stroke-linecap="round"/>
+            <!-- Window -->
+            <rect x="150" y="14" width="44" height="32" rx="4" fill="#bae6fd" stroke="#92400e" stroke-width="2.5"/>
+            <line x1="172" y1="14" x2="172" y2="46" stroke="#92400e" stroke-width="2"/>
+          </svg>
+        `
+      },
+      {
+        id: 'garage',
+        name: 'garage',
+        bg: 'bg-slate-100',
+        doorColor: 'from-slate-400 to-slate-500',
+        placement: 'garage',
+        svg: `
+          <svg viewBox="0 0 220 140" class="w-full h-full" preserveAspectRatio="xMidYMid slice">
+            <!-- Concrete Wall & Floor -->
+            <rect width="220" height="106" fill="#e2e8f0"/>
+            <rect y="106" width="220" height="34" fill="#94a3b8"/>
+            <!-- Rolled-up Garage Door Slats -->
+            <rect x="14" y="8" width="192" height="28" rx="3" fill="#cbd5e1" stroke="#64748b" stroke-width="2"/>
+            <line x1="14" y1="17" x2="206" y2="17" stroke="#64748b" stroke-width="1.5"/>
+            <line x1="14" y1="26" x2="206" y2="26" stroke="#64748b" stroke-width="1.5"/>
+            <!-- Tool Pegboard -->
+            <rect x="16" y="44" width="48" height="34" rx="3" fill="#fde68a" stroke="#b45309" stroke-width="2"/>
+            <line x1="26" y1="52" x2="26" y2="70" stroke="#475569" stroke-width="3" stroke-linecap="round"/>
+            <line x1="40" y1="50" x2="40" y2="70" stroke="#ef4444" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="54" cy="60" r="5" fill="none" stroke="#475569" stroke-width="2.5"/>
+            <!-- Cute Red Car -->
+            <path d="M58 96 L72 68 Q76 62 86 62 L144 62 Q154 62 160 68 L178 96 Z" fill="#ef4444" stroke="#991b1b" stroke-width="2.5"/>
+            <rect x="48" y="86" width="142" height="24" rx="8" fill="#ef4444" stroke="#991b1b" stroke-width="2.5"/>
+            <!-- Car Windows -->
+            <path d="M76 84 L85 68 L112 68 L112 84 Z" fill="#bae6fd" stroke="#991b1b" stroke-width="2"/>
+            <path d="M118 84 L118 68 L144 68 L154 84 Z" fill="#bae6fd" stroke="#991b1b" stroke-width="2"/>
+            <!-- Headlight -->
+            <rect x="182" y="92" width="8" height="6" rx="2" fill="#fef08a"/>
+            <!-- Wheels -->
+            <circle cx="78" cy="110" r="14" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>
+            <circle cx="78" cy="110" r="6" fill="#cbd5e1"/>
+            <circle cx="158" cy="110" r="14" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>
+            <circle cx="158" cy="110" r="6" fill="#cbd5e1"/>
+          </svg>
+        `
+      },
+      {
+        id: 'yard',
+        name: 'yard',
+        bg: 'bg-emerald-50',
+        doorColor: 'from-emerald-400 to-green-500',
+        placement: 'yard',
+        svg: `
+          <svg viewBox="0 0 220 140" class="w-full h-full" preserveAspectRatio="xMidYMid slice">
+            <!-- Sunny Sky -->
+            <rect width="220" height="92" fill="#bae6fd"/>
+            <!-- Fluffy Grass Hills -->
+            <ellipse cx="60" cy="115" rx="95" ry="38" fill="#86efac"/>
+            <ellipse cx="170" cy="120" rx="95" ry="38" fill="#4ade80"/>
+            <rect y="98" width="220" height="42" fill="#4ade80"/>
+            <!-- White Picket Fence -->
+            <g fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5">
+              <rect x="8" y="64" width="12" height="38" rx="3"/>
+              <rect x="26" y="64" width="12" height="38" rx="3"/>
+              <rect x="44" y="64" width="12" height="38" rx="3"/>
+              <rect x="62" y="64" width="12" height="38" rx="3"/>
+              <rect x="80" y="64" width="12" height="38" rx="3"/>
+              <rect x="98" y="64" width="12" height="38" rx="3"/>
+              <rect x="6" y="76" width="108" height="6"/>
+              <rect x="6" y="90" width="108" height="6"/>
+            </g>
+            <!-- Cozy Tree -->
+            <rect x="156" y="58" width="18" height="52" rx="4" fill="#92400e"/>
+            <circle cx="165" cy="44" r="28" fill="#22c55e" stroke="#15803d" stroke-width="2"/>
+            <circle cx="144" cy="54" r="20" fill="#16a34a"/>
+            <circle cx="186" cy="54" r="20" fill="#16a34a"/>
+            <!-- Apples -->
+            <circle cx="155" cy="40" r="4" fill="#ef4444"/>
+            <circle cx="176" cy="48" r="4" fill="#ef4444"/>
+            <!-- Flowers -->
+            <circle cx="34" cy="118" r="5" fill="#f472b6"/>
+            <circle cx="34" cy="118" r="2" fill="#fde047"/>
+            <circle cx="72" cy="124" r="5" fill="#fb923c"/>
+            <circle cx="72" cy="124" r="2" fill="#fef08a"/>
+            <circle cx="122" cy="116" r="5" fill="#c084fc"/>
+            <circle cx="122" cy="116" r="2" fill="#fde047"/>
+          </svg>
+        `
+      },
+      {
+        id: 'bedroom',
+        name: 'bedroom',
+        bg: 'bg-purple-50',
+        doorColor: 'from-purple-400 to-violet-500',
+        placement: 'interior',
+        svg: `
+          <svg viewBox="0 0 220 140" class="w-full h-full" preserveAspectRatio="xMidYMid slice">
+            <!-- Wall & Floor -->
+            <rect width="220" height="104" fill="#f3e8ff"/>
+            <rect y="104" width="220" height="36" fill="#d8b4fe"/>
+            <!-- Starry Window -->
+            <rect x="148" y="16" width="50" height="44" rx="5" fill="#93c5fd" stroke="#7e22ce" stroke-width="2.5"/>
+            <line x1="173" y1="16" x2="173" y2="60" stroke="#7e22ce" stroke-width="2"/>
+            <line x1="148" y1="38" x2="198" y2="38" stroke="#7e22ce" stroke-width="2"/>
+            <!-- Nightstand & Lamp -->
+            <rect x="16" y="76" width="34" height="34" rx="4" fill="#b45309" stroke="#78350f" stroke-width="2"/>
+            <circle cx="33" cy="92" r="2.5" fill="#fde68a"/>
+            <rect x="30" y="64" width="6" height="12" fill="#78350f"/>
+            <polygon points="21,64 45,64 40,46 26,46" fill="#fde047" stroke="#ca8a04" stroke-width="2"/>
+            <!-- Cozy Bed -->
+            <rect x="60" y="54" width="12" height="58" rx="4" fill="#92400e"/>
+            <rect x="184" y="74" width="10" height="38" rx="3" fill="#92400e"/>
+            <rect x="68" y="78" width="120" height="26" rx="5" fill="#ffffff" stroke="#a855f7" stroke-width="2"/>
+            <!-- Pillow -->
+            <rect x="74" y="68" width="32" height="14" rx="6" fill="#fbcfe8" stroke="#db2777" stroke-width="1.5"/>
+            <!-- Blanket -->
+            <rect x="104" y="76" width="84" height="28" rx="5" fill="#a855f7" stroke="#7e22ce" stroke-width="2"/>
+            <!-- Rug -->
+            <ellipse cx="122" cy="124" rx="52" ry="9" fill="#f472b6" opacity="0.65"/>
+          </svg>
+        `
+      },
+      {
+        id: 'bathroom',
+        name: 'bathroom',
+        bg: 'bg-cyan-50',
+        doorColor: 'from-cyan-400 to-sky-500',
+        placement: 'interior',
+        svg: `
+          <svg viewBox="0 0 220 140" class="w-full h-full" preserveAspectRatio="xMidYMid slice">
+            <!-- Tiled Wall & Floor -->
+            <rect width="220" height="104" fill="#ecfeff"/>
+            <rect y="104" width="220" height="36" fill="#67e8f9"/>
+            <!-- Mirror -->
+            <ellipse cx="50" cy="40" rx="18" ry="22" fill="#bae6fd" stroke="#0284c7" stroke-width="3"/>
+            <line x1="42" y1="30" x2="54" y2="42" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>
+            <!-- Sink -->
+            <rect x="44" y="80" width="12" height="30" fill="#ffffff" stroke="#0284c7" stroke-width="2"/>
+            <path d="M26 70 h48 a18 14 0 0 1 -48 0 z" fill="#ffffff" stroke="#0284c7" stroke-width="2.5"/>
+            <path d="M50 70 v-8 a5 5 0 0 1 8 0" fill="none" stroke="#64748b" stroke-width="2.5" stroke-linecap="round"/>
+            <!-- Bathtub -->
+            <path d="M98 74 h102 v18 a18 18 0 0 1 -18 18 h-66 a18 18 0 0 1 -18 -18 z" fill="#ffffff" stroke="#0284c7" stroke-width="3"/>
+            <!-- Bubbles -->
+            <circle cx="122" cy="70" r="8" fill="#e0f2fe" stroke="#38bdf8" stroke-width="1.5"/>
+            <circle cx="136" cy="66" r="10" fill="#e0f2fe" stroke="#38bdf8" stroke-width="1.5"/>
+            <circle cx="152" cy="70" r="7" fill="#e0f2fe" stroke="#38bdf8" stroke-width="1.5"/>
+            <circle cx="174" cy="62" r="5" fill="#e0f2fe" stroke="#38bdf8" stroke-width="1.5"/>
+            <!-- Rubber Duck -->
+            <circle cx="164" cy="68" r="6" fill="#facc15"/>
+            <circle cx="168" cy="62" r="4" fill="#facc15"/>
+            <polygon points="172,62 176,63 172,65" fill="#f97316"/>
+          </svg>
+        `
+      },
+      {
+        id: 'dining_room',
+        name: 'dining room',
+        bg: 'bg-rose-50',
+        doorColor: 'from-rose-400 to-pink-500',
+        placement: 'interior',
+        svg: `
+          <svg viewBox="0 0 220 140" class="w-full h-full" preserveAspectRatio="xMidYMid slice">
+            <!-- Wall & Wood Floor -->
+            <rect width="220" height="104" fill="#fff1f2"/>
+            <rect y="104" width="220" height="36" fill="#fda4af"/>
+            <!-- Hanging Chandelier -->
+            <line x1="110" y1="0" x2="110" y2="24" stroke="#92400e" stroke-width="2.5"/>
+            <path d="M84 32 Q110 18 136 32" fill="none" stroke="#d97706" stroke-width="3"/>
+            <circle cx="84" cy="30" r="5" fill="#fef08a" stroke="#ca8a04" stroke-width="1.5"/>
+            <circle cx="110" cy="24" r="5" fill="#fef08a" stroke="#ca8a04" stroke-width="1.5"/>
+            <circle cx="136" cy="30" r="5" fill="#fef08a" stroke="#ca8a04" stroke-width="1.5"/>
+            <!-- Left Chair -->
+            <rect x="34" y="64" width="10" height="48" rx="3" fill="#b45309"/>
+            <rect x="34" y="88" width="28" height="8" rx="2" fill="#d97706"/>
+            <rect x="54" y="94" width="6" height="18" fill="#b45309"/>
+            <!-- Right Chair -->
+            <rect x="176" y="64" width="10" height="48" rx="3" fill="#b45309"/>
+            <rect x="158" y="88" width="28" height="8" rx="2" fill="#d97706"/>
+            <rect x="160" y="94" width="6" height="18" fill="#b45309"/>
+            <!-- Dining Table -->
+            <rect x="58" y="76" width="104" height="10" rx="3" fill="#92400e"/>
+            <rect x="70" y="86" width="8" height="28" fill="#78350f"/>
+            <rect x="142" y="86" width="8" height="28" fill="#78350f"/>
+            <!-- Fruit Bowl on Table -->
+            <path d="M96 76 h28 a14 10 0 0 1 -28 0 z" fill="#f43f5e"/>
+            <circle cx="105" cy="72" r="5" fill="#22c55e"/>
+            <circle cx="114" cy="71" r="5" fill="#facc15"/>
+          </svg>
+        `
+      },
+      {
+        id: 'living_room',
+        name: 'living room',
+        bg: 'bg-orange-50',
+        doorColor: 'from-orange-400 to-amber-500',
+        placement: 'interior',
+        svg: `
+          <svg viewBox="0 0 220 140" class="w-full h-full" preserveAspectRatio="xMidYMid slice">
+            <!-- Wall & Floor -->
+            <rect width="220" height="104" fill="#ffedd5"/>
+            <rect y="104" width="220" height="36" fill="#fdba74"/>
+            <!-- Framed Picture -->
+            <rect x="86" y="16" width="48" height="34" rx="3" fill="#fef3c7" stroke="#92400e" stroke-width="3"/>
+            <polygon points="92,46 106,28 118,46" fill="#4ade80"/>
+            <circle cx="122" cy="26" r="4" fill="#facc15"/>
+            <!-- Floor Lamp -->
+            <line x1="36" y1="42" x2="36" y2="108" stroke="#78350f" stroke-width="3.5"/>
+            <ellipse cx="36" cy="108" rx="12" ry="4" fill="#78350f"/>
+            <polygon points="22,44 50,44 44,24 28,24" fill="#fde047" stroke="#ca8a04" stroke-width="2"/>
+            <!-- Cozy Sofa -->
+            <rect x="64" y="64" width="110" height="38" rx="10" fill="#fb7185" stroke="#be123c" stroke-width="2.5"/>
+            <rect x="58" y="76" width="16" height="28" rx="6" fill="#f43f5e" stroke="#be123c" stroke-width="2"/>
+            <rect x="164" y="76" width="16" height="28" rx="6" fill="#f43f5e" stroke="#be123c" stroke-width="2"/>
+            <rect x="74" y="84" width="44" height="16" rx="5" fill="#fda4af"/>
+            <rect x="120" y="84" width="44" height="16" rx="5" fill="#fda4af"/>
+            <!-- Potted Plant -->
+            <polygon points="188,108 204,108 208,92 184,92" fill="#c2410c"/>
+            <circle cx="196" cy="82" r="10" fill="#22c55e"/>
+            <circle cx="188" cy="86" r="7" fill="#16a34a"/>
+            <circle cx="204" cy="86" r="7" fill="#16a34a"/>
+            <!-- Rug -->
+            <ellipse cx="118" cy="122" rx="60" ry="10" fill="#38bdf8" opacity="0.5"/>
+          </svg>
+        `
+      },
+      {
+        id: 'study',
+        name: 'study',
+        bg: 'bg-teal-50',
+        doorColor: 'from-teal-400 to-emerald-500',
+        placement: 'interior',
+        svg: `
+          <svg viewBox="0 0 220 140" class="w-full h-full" preserveAspectRatio="xMidYMid slice">
+            <!-- Wall & Floor -->
+            <rect width="220" height="104" fill="#f0fdfa"/>
+            <rect y="104" width="220" height="36" fill="#99f6e4"/>
+            <!-- Tall Bookshelf -->
+            <rect x="16" y="18" width="60" height="92" rx="4" fill="#92400e" stroke="#451a03" stroke-width="2.5"/>
+            <rect x="22" y="24" width="48" height="22" fill="#78350f"/>
+            <rect x="22" y="52" width="48" height="22" fill="#78350f"/>
+            <rect x="22" y="80" width="48" height="24" fill="#78350f"/>
+            <!-- Colorful Books -->
+            <rect x="25" y="28" width="8" height="18" fill="#ef4444"/>
+            <rect x="34" y="30" width="8" height="16" fill="#3b82f6"/>
+            <rect x="43" y="27" width="8" height="19" fill="#eab308"/>
+            <rect x="52" y="31" width="9" height="15" fill="#22c55e"/>
+            <rect x="26" y="56" width="10" height="18" fill="#a855f7"/>
+            <rect x="38" y="58" width="8" height="16" fill="#f97316"/>
+            <rect x="48" y="55" width="9" height="19" fill="#06b6d4"/>
+            <!-- Study Desk -->
+            <rect x="96" y="76" width="106" height="10" rx="3" fill="#b45309" stroke="#78350f" stroke-width="2"/>
+            <rect x="102" y="86" width="10" height="26" fill="#92400e"/>
+            <rect x="184" y="86" width="12" height="26" fill="#92400e"/>
+            <!-- Computer Monitor -->
+            <rect x="126" y="46" width="42" height="26" rx="4" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>
+            <rect x="130" y="50" width="34" height="18" rx="2" fill="#38bdf8"/>
+            <rect x="143" y="72" width="8" height="5" fill="#475569"/>
+            <!-- Desk Lamp -->
+            <path d="M188 76 v-16 l-10 -8" fill="none" stroke="#475569" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="176" cy="52" r="6" fill="#fde047"/>
+          </svg>
+        `
+      }
+    ];
+
+    const FAMILY_MEMBERS = [
+      {
+        id: 'mom',
+        firstName: 'Sarah',
+        role: 'mother',
+        yourRole: 'your mother',
+        myRole: 'my mother',
+        pronoun: 'She',
+        svg: `
+          <svg viewBox="0 0 100 100" class="w-full h-full">
+            <!-- Hair Back -->
+            <path d="M22 48 Q20 18 50 18 Q80 18 78 48 L82 72 Q50 78 18 72 Z" fill="#7c2d12"/>
+            <!-- Shirt -->
+            <path d="M24 94 Q28 70 50 70 Q72 70 76 94 Z" fill="#ec4899"/>
+            <!-- Face -->
+            <circle cx="50" cy="48" r="22" fill="#fed7aa"/>
+            <!-- Hair Bangs -->
+            <path d="M28 44 Q38 26 50 32 Q62 26 72 44 Q64 34 50 36 Q36 34 28 44 Z" fill="#7c2d12"/>
+            <!-- Eyes & Smile -->
+            <circle cx="42" cy="48" r="3" fill="#1e293b"/>
+            <circle cx="58" cy="48" r="3" fill="#1e293b"/>
+            <circle cx="36" cy="54" r="3.5" fill="#fda4af" opacity="0.7"/>
+            <circle cx="64" cy="54" r="3.5" fill="#fda4af" opacity="0.7"/>
+            <path d="M42 57 Q50 64 58 57" fill="none" stroke="#9a3412" stroke-width="2.5" stroke-linecap="round"/>
+          </svg>
+        `
+      },
+      {
+        id: 'dad',
+        firstName: 'David',
+        role: 'father',
+        yourRole: 'your father',
+        myRole: 'my father',
+        pronoun: 'He',
+        svg: `
+          <svg viewBox="0 0 100 100" class="w-full h-full">
+            <!-- Shirt & Collar -->
+            <path d="M22 94 Q26 70 50 70 Q74 70 78 94 Z" fill="#2563eb"/>
+            <polygon points="42,71 50,82 58,71" fill="#ffffff"/>
+            <!-- Face -->
+            <circle cx="50" cy="48" r="22" fill="#fed7aa"/>
+            <!-- Short Hair -->
+            <path d="M28 44 Q28 20 50 20 Q72 20 72 44 Q64 32 50 32 Q36 32 28 44 Z" fill="#451a03"/>
+            <!-- Glasses -->
+            <rect x="34" y="42" width="13" height="10" rx="3" fill="none" stroke="#1e293b" stroke-width="2.2"/>
+            <rect x="53" y="42" width="13" height="10" rx="3" fill="none" stroke="#1e293b" stroke-width="2.2"/>
+            <line x1="47" y1="47" x2="53" y2="47" stroke="#1e293b" stroke-width="2"/>
+            <circle cx="40.5" cy="47" r="2.2" fill="#1e293b"/>
+            <circle cx="59.5" cy="47" r="2.2" fill="#1e293b"/>
+            <!-- Mustache & Smile -->
+            <path d="M42 57 Q50 53 58 57" fill="none" stroke="#451a03" stroke-width="3" stroke-linecap="round"/>
+            <path d="M44 61 Q50 65 56 61" fill="none" stroke="#9a3412" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        `
+      },
+      {
+        id: 'grandpa',
+        firstName: 'George',
+        role: 'grandfather',
+        yourRole: 'your grandfather',
+        myRole: 'my grandfather',
+        pronoun: 'He',
+        svg: `
+          <svg viewBox="0 0 100 100" class="w-full h-full">
+            <!-- Cozy Sweater Vest -->
+            <path d="M22 94 Q26 70 50 70 Q74 70 78 94 Z" fill="#059669"/>
+            <polygon points="40,70 50,86 60,70" fill="#fef3c7"/>
+            <!-- Face -->
+            <circle cx="50" cy="48" r="22" fill="#ffedd5"/>
+            <!-- White Side Hair -->
+            <circle cx="28" cy="44" r="7" fill="#e2e8f0"/>
+            <circle cx="72" cy="44" r="7" fill="#e2e8f0"/>
+            <!-- Round Glasses -->
+            <circle cx="41" cy="47" r="6.5" fill="none" stroke="#475569" stroke-width="2"/>
+            <circle cx="59" cy="47" r="6.5" fill="none" stroke="#475569" stroke-width="2"/>
+            <line x1="47.5" y1="47" x2="52.5" y2="47" stroke="#475569" stroke-width="2"/>
+            <circle cx="41" cy="47" r="2.2" fill="#1e293b"/>
+            <circle cx="59" cy="47" r="2.2" fill="#1e293b"/>
+            <!-- Fluffy White Mustache -->
+            <path d="M38 58 Q44 53 50 57 Q56 53 62 58" fill="none" stroke="#cbd5e1" stroke-width="4.5" stroke-linecap="round"/>
+            <path d="M44 63 Q50 66 56 63" fill="none" stroke="#9a3412" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        `
+      },
+      {
+        id: 'grandma',
+        firstName: 'Rose',
+        role: 'grandmother',
+        yourRole: 'your grandmother',
+        myRole: 'my grandmother',
+        pronoun: 'She',
+        svg: `
+          <svg viewBox="0 0 100 100" class="w-full h-full">
+            <!-- Hair Bun on Top -->
+            <circle cx="50" cy="18" r="11" fill="#cbd5e1"/>
+            <!-- Cardigan -->
+            <path d="M22 94 Q26 70 50 70 Q74 70 78 94 Z" fill="#a855f7"/>
+            <!-- Pearl Necklace -->
+            <circle cx="42" cy="74" r="2.5" fill="#ffffff"/>
+            <circle cx="50" cy="76" r="2.5" fill="#ffffff"/>
+            <circle cx="58" cy="74" r="2.5" fill="#ffffff"/>
+            <!-- Face -->
+            <circle cx="50" cy="48" r="22" fill="#ffedd5"/>
+            <!-- Silver Hair -->
+            <path d="M27 46 Q27 22 50 22 Q73 22 73 46 Q62 32 50 36 Q38 32 27 46 Z" fill="#e2e8f0"/>
+            <!-- Glasses & Warm Smile -->
+            <circle cx="41" cy="48" r="6" fill="none" stroke="#7e22ce" stroke-width="2"/>
+            <circle cx="59" cy="48" r="6" fill="none" stroke="#7e22ce" stroke-width="2"/>
+            <line x1="47" y1="48" x2="53" y2="48" stroke="#7e22ce" stroke-width="2"/>
+            <circle cx="41" cy="48" r="2" fill="#1e293b"/>
+            <circle cx="59" cy="48" r="2" fill="#1e293b"/>
+            <circle cx="35" cy="55" r="3.5" fill="#fda4af" opacity="0.65"/>
+            <circle cx="65" cy="55" r="3.5" fill="#fda4af" opacity="0.65"/>
+            <path d="M43 58 Q50 64 57 58" fill="none" stroke="#9a3412" stroke-width="2.3" stroke-linecap="round"/>
+          </svg>
+        `
+      },
+      {
+        id: 'brother',
+        firstName: 'Sam',
+        role: 'brother',
+        yourRole: 'your brother',
+        myRole: 'my brother',
+        pronoun: 'He',
+        svg: `
+          <svg viewBox="0 0 100 100" class="w-full h-full">
+            <!-- T-Shirt -->
+            <path d="M26 94 Q30 72 50 72 Q70 72 74 94 Z" fill="#f97316"/>
+            <!-- Face -->
+            <circle cx="50" cy="50" r="20" fill="#fed7aa"/>
+            <!-- Baseball Cap -->
+            <path d="M29 44 Q30 22 50 22 Q70 22 71 44 Z" fill="#ef4444"/>
+            <path d="M28 43 Q50 38 78 44" fill="none" stroke="#b91c1c" stroke-width="5" stroke-linecap="round"/>
+            <!-- Eyes & Big Grin -->
+            <circle cx="42" cy="50" r="3" fill="#1e293b"/>
+            <circle cx="58" cy="50" r="3" fill="#1e293b"/>
+            <path d="M42 58 Q50 66 58 58 Z" fill="#ffffff" stroke="#9a3412" stroke-width="2"/>
+          </svg>
+        `
+      },
+      {
+        id: 'sister',
+        firstName: 'Lily',
+        role: 'sister',
+        yourRole: 'your sister',
+        myRole: 'my sister',
+        pronoun: 'She',
+        svg: `
+          <svg viewBox="0 0 100 100" class="w-full h-full">
+            <!-- Pigtails -->
+            <circle cx="22" cy="44" r="10" fill="#92400e"/>
+            <circle cx="78" cy="44" r="10" fill="#92400e"/>
+            <circle cx="28" cy="40" r="4" fill="#f43f5e"/>
+            <circle cx="72" cy="40" r="4" fill="#f43f5e"/>
+            <!-- Dress -->
+            <path d="M26 94 Q30 72 50 72 Q70 72 74 94 Z" fill="#fbbf24"/>
+            <!-- Face -->
+            <circle cx="50" cy="50" r="20" fill="#fed7aa"/>
+            <!-- Hair -->
+            <path d="M30 46 Q32 26 50 26 Q68 26 70 46 Q60 36 50 36 Q40 36 30 46 Z" fill="#92400e"/>
+            <!-- Eyes & Rosy Cheeks -->
+            <circle cx="42" cy="50" r="3" fill="#1e293b"/>
+            <circle cx="58" cy="50" r="3" fill="#1e293b"/>
+            <circle cx="36" cy="55" r="3.5" fill="#fda4af" opacity="0.75"/>
+            <circle cx="64" cy="55" r="3.5" fill="#fda4af" opacity="0.75"/>
+            <path d="M43 58 Q50 65 57 58" fill="none" stroke="#9a3412" stroke-width="2.5" stroke-linecap="round"/>
+          </svg>
+        `
+      }
+    ];
+
+    /* =========================================================================
+       2. GAME STATE
+       ========================================================================= */
+
+    const state = {
+      round: 1,
+      score: 0,
+      streak: 0,
+      soundEnabled: true,
+      peopleCount: 1,                 // 1 or 2 (2 characters are placed together in the same room)
+      roomCountSetting: 'random',     // 'random' | 2..8
+      scrambleType: 'words',          // 'words' (sentence tiles) | 'letters' (room spelling tiles)
+      currentRooms: [],
+      targetMembers: [],              // Array of chosen family members (all together in targetRoomId)
+      targetRoomId: null,             // The single room containing all targetMembers
+      scramble: null,                 // Scramble puzzle state for the round
+      foundTarget: false,             // Whether the target room has been discovered/opened
+      revealedWordRoomIds: new Set(), // Rooms whose word is unlocked in the scramble bank
+      checkedRoomIds: new Set(),      // Rooms currently opened
+      roundWon: false,
+
+      // Classroom QR & Student Screen State
+      sessionCode: '',
+      isStudentMode: false,
+      isStudentPreview: false,
+      studentWordAlwaysVisible: false,
+      customBaseUrl: '',
+      studentId: '',
+      studentName: '',
+      studentPuzzleMeta: null,        // { round, roomName, pronoun, verb, scrambleType, roomWordRevealed, questionText }
+      studentScramble: null,
+      studentSubmissions: []          // Live completions for current round
+    };
+
+    const fb = {
+      app: null,
+      db: null,
+      auth: null,
+      user: null,
+      ready: false,
+      appId: typeof __app_id !== 'undefined' ? __app_id : 'default-app-id',
+      unsubSession: null,
+      unsubSubmissions: null
+    };
+
+    function createSessionCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 6; i++) {
+        code += chars[Math.floor(Math.random() * chars.length)];
+      }
+      return code;
+    }
+
+    /* =========================================================================
+       3. WEB AUDIO & SPEECH SYNTHESIS
+       ========================================================================= */
+
+    let audioCtx = null;
+    function getAudioCtx() {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (AudioContextClass) audioCtx = new AudioContextClass();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      return audioCtx;
+    }
+
+    function playTone(freq, duration, type = 'sine', delay = 0, vol = 0.14) {
+      if (!state.soundEnabled) return;
+      try {
+        const ctx = getAudioCtx();
+        if (!ctx) return;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, ctx.currentTime + delay);
+        gain.gain.setValueAtTime(0.001, ctx.currentTime + delay);
+        gain.gain.exponentialRampToValueAtTime(vol, ctx.currentTime + delay + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delay + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + delay);
+        osc.stop(ctx.currentTime + delay + duration + 0.03);
+      } catch (e) {
+        // Ignore audio errors
+      }
+    }
+
+    function playSuccessChime() {
+      playTone(523.25, 0.18, 'triangle', 0, 0.16);    // C5
+      playTone(659.25, 0.18, 'triangle', 0.11, 0.16); // E5
+      playTone(783.99, 0.22, 'triangle', 0.22, 0.16); // G5
+      playTone(1046.5, 0.35, 'triangle', 0.34, 0.18); // C6
+    }
+
+    function playFoundChime() {
+      playTone(587.33, 0.16, 'triangle', 0, 0.14);    // D5
+      playTone(880.0, 0.24, 'triangle', 0.1, 0.15);   // A5
+    }
+
+    function playWrongBump() {
+      playTone(210, 0.15, 'sawtooth', 0, 0.08);
+      playTone(165, 0.2, 'sawtooth', 0.1, 0.08);
+    }
+
+    function playPopSound() {
+      playTone(440, 0.07, 'sine', 0, 0.1);
+      playTone(620, 0.08, 'sine', 0.04, 0.08);
+    }
+
+    function setSpeakingUI(isSpeaking, target = 'question') {
+      const listenBtn = document.getElementById('btn-speak');
+      const listenIcon = document.getElementById('listen-icon');
+      const listenWave = document.getElementById('listen-wave');
+      const listenText = document.getElementById('listen-text');
+
+      const answerBtn = document.getElementById('btn-speak-answer');
+      const answerIcon = document.getElementById('answer-icon');
+      const answerWave = document.getElementById('answer-wave');
+      const answerText = document.getElementById('answer-text');
+
+      // Reset both buttons first
+      if (listenIcon && listenWave && listenText) {
+        listenIcon.classList.remove('hidden');
+        listenWave.classList.add('hidden');
+        listenWave.classList.remove('inline-flex');
+        listenText.textContent = 'Listen';
+      }
+      if (answerIcon && answerWave && answerText) {
+        answerIcon.classList.remove('hidden');
+        answerWave.classList.add('hidden');
+        answerWave.classList.remove('inline-flex');
+        answerText.textContent = 'Play Answer';
+      }
+
+      if (!isSpeaking) return;
+
+      if (target === 'answer') {
+        if (answerIcon && answerWave && answerText) {
+          answerIcon.classList.add('hidden');
+          answerWave.classList.remove('hidden');
+          answerWave.classList.add('inline-flex');
+          answerText.textContent = 'Speaking...';
+        }
+      } else {
+        if (listenBtn) listenBtn.classList.remove('listen-attention');
+        if (listenIcon && listenWave && listenText) {
+          listenIcon.classList.add('hidden');
+          listenWave.classList.remove('hidden');
+          listenWave.classList.add('inline-flex');
+          listenText.textContent = 'Speaking...';
+        }
+      }
+    }
+
+    function speakText(text, { isAuto = false, target = 'question' } = {}) {
+      if (!state.soundEnabled || !text) return;
+      const listenBtn = document.getElementById('btn-speak');
+
+      try {
+        if (!('speechSynthesis' in window)) return;
+        window.speechSynthesis.cancel();
+
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = 'en-US';
+        utter.rate = 0.92;
+        utter.pitch = 1.05;
+
+        let started = false;
+        utter.onstart = () => {
+          started = true;
+          setSpeakingUI(true, target);
+        };
+        utter.onend = () => {
+          setSpeakingUI(false, target);
+        };
+        utter.onerror = () => {
+          setSpeakingUI(false, target);
+          if (isAuto && listenBtn) {
+            listenBtn.classList.add('listen-attention');
+          }
+        };
+
+        window.speechSynthesis.speak(utter);
+
+        // If browser autoplay blocks initial speech, gently pulse Listen button
+        if (isAuto) {
+          setTimeout(() => {
+            if (!started && listenBtn) {
+              listenBtn.classList.add('listen-attention');
+            }
+          }, 500);
+        }
+      } catch (e) {
+        setSpeakingUI(false, target);
+      }
+    }
+
+    function getTargetRoom() {
+      return state.currentRooms.find(r => r.id === state.targetRoomId) || null;
+    }
+
+    function getPronounAndVerb() {
+      if (state.targetMembers.length > 1) {
+        return { pronoun: 'They', verb: 'are' };
+      }
+      const member = state.targetMembers[0];
+      return { pronoun: member ? member.pronoun : 'He', verb: 'is' };
+    }
+
+    function getQuestionSpeechText() {
+      if (!state.targetMembers || state.targetMembers.length === 0) return '';
+      if (state.targetMembers.length === 1) {
+        return `Where is ${state.targetMembers[0].questionLabel}?`;
+      }
+      const labels = state.targetMembers.map(m => m.questionLabel);
+      return `Where are ${labels[0]} and ${labels[1]}?`;
+    }
+
+    function getAnswerSentence() {
+      const room = getTargetRoom();
+      if (!room) return '';
+      const { pronoun, verb } = getPronounAndVerb();
+      return `${pronoun} ${verb} in the ${room.name}.`;
+    }
+
+    function getAnswerSpeechText() {
+      return getAnswerSentence();
+    }
+
+    function speakCurrentQuestion({ isAuto = false } = {}) {
+      if (!state.targetMembers || state.targetMembers.length === 0) return;
+      speakText(getQuestionSpeechText(), { isAuto, target: 'question' });
+    }
+
+    function speakCurrentAnswer() {
+      if (!state.targetMembers || state.targetMembers.length === 0) return;
+      speakText(getAnswerSpeechText(), { isAuto: false, target: 'answer' });
+    }
+
+    /* =========================================================================
+       4. CONFETTI CELEBRATION
+       ========================================================================= */
+
+    const confettiCanvas = document.getElementById('confetti-canvas');
+    const confettiCtx = confettiCanvas ? confettiCanvas.getContext('2d') : null;
+    let confettiPieces = [];
+    let confettiFrameId = null;
+
+    function resizeConfettiCanvas() {
+      if (!confettiCanvas) return;
+      confettiCanvas.width = window.innerWidth;
+      confettiCanvas.height = window.innerHeight;
+    }
+
+    function launchConfetti() {
+      if (!confettiCanvas || !confettiCtx) return;
+      resizeConfettiCanvas();
+      const colors = ['#f43f5e', '#f59e0b', '#10b981', '#0ea5e9', '#a855f7', '#ec4899'];
+      confettiPieces = Array.from({ length: 85 }, () => ({
+        x: Math.random() * confettiCanvas.width,
+        y: -20 - Math.random() * 140,
+        size: 7 + Math.random() * 7,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        vx: (Math.random() - 0.5) * 4.5,
+        vy: 3 + Math.random() * 4.5,
+        angle: Math.random() * Math.PI * 2,
+        vAngle: (Math.random() - 0.5) * 0.2,
+        opacity: 1
+      }));
+
+      if (confettiFrameId) cancelAnimationFrame(confettiFrameId);
+      animateConfetti();
+    }
+
+    function animateConfetti() {
+      if (!confettiCanvas || !confettiCtx) return;
+      confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+
+      let alive = false;
+      for (const p of confettiPieces) {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.angle += p.vAngle;
+        if (p.y > confettiCanvas.height * 0.72) {
+          p.opacity = Math.max(0, p.opacity - 0.025);
+        }
+        if (p.opacity > 0 && p.y < confettiCanvas.height + 30) {
+          alive = true;
+          confettiCtx.save();
+          confettiCtx.globalAlpha = p.opacity;
+          confettiCtx.translate(p.x, p.y);
+          confettiCtx.rotate(p.angle);
+          confettiCtx.fillStyle = p.color;
+          confettiCtx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.65);
+          confettiCtx.restore();
+        }
+      }
+
+      if (alive) {
+        confettiFrameId = requestAnimationFrame(animateConfetti);
+      } else {
+        confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+        confettiFrameId = null;
+      }
+    }
+
+    /* =========================================================================
+       5. HELPER & SCRAMBLE UTILITIES
+       ========================================================================= */
+
+    function shuffle(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    function scrambleDistinct(items, getValue) {
+      if (items.length <= 1) return [...items];
+      const original = items.map(getValue).join('|');
+      let candidate = shuffle(items);
+      let tries = 0;
+      while (candidate.map(getValue).join('|') === original && tries < 12) {
+        candidate = shuffle(items);
+        tries++;
+      }
+      return candidate;
+    }
+
+    function isTargetWordRevealed() {
+      return state.revealedWordRoomIds.has(state.targetRoomId);
+    }
+
+    function buildScramblePuzzle() {
+      const room = getTargetRoom();
+      if (!room) return null;
+      const { pronoun, verb } = getPronounAndVerb();
+
+      if (state.scrambleType === 'words') {
+        // Sentence tiles: [Pronoun, is/are, in, the, roomName]
+        const solutionTokens = [
+          { text: pronoun, isRoomWord: false },
+          { text: verb, isRoomWord: false },
+          { text: 'in', isRoomWord: false },
+          { text: 'the', isRoomWord: false },
+          { text: room.name, isRoomWord: true }
+        ];
+        const tiles = solutionTokens.map((tok, idx) => ({
+          id: `w-${idx}`,
+          text: tok.text,
+          isRoomWord: tok.isRoomWord
+        }));
+        const bank = scrambleDistinct(tiles, t => t.text);
+        return {
+          type: 'words',
+          solution: solutionTokens.map(t => t.text),
+          slots: new Array(solutionTokens.length).fill(null),
+          bank,
+          solved: false,
+          hasError: false
+        };
+      } else {
+        // Letters tiles: scramble non-space lowercase characters of room.name
+        const chars = room.name.split('');
+        const letterTiles = [];
+        const slotTemplate = chars.map((ch, idx) => {
+          if (ch === ' ') {
+            return { isSpace: true, value: ' ' };
+          }
+          const tile = { id: `l-${idx}`, text: ch };
+          letterTiles.push(tile);
+          return { isSpace: false, expected: ch, tileId: null };
+        });
+        const bank = scrambleDistinct(letterTiles, t => t.text);
+        return {
+          type: 'letters',
+          starter: `${pronoun} ${verb} in the`,
+          slotTemplate,
+          bank,
+          solved: false,
+          hasError: false
+        };
+      }
+    }
+
+    /* =========================================================================
+       6. HOUSE GENERATION & ROUND MANAGEMENT
+       ========================================================================= */
+
+    function generateNewHouse(incrementRound = false) {
+      if (incrementRound) {
+        state.round += 1;
+      }
+
+      // Pick number of rooms (Random: 3 to 8, or exact 2 to 8)
+      const roomCount = state.roomCountSetting === 'random'
+        ? Math.floor(Math.random() * 6) + 3
+        : Math.max(2, Math.min(8, Number(state.roomCountSetting)));
+
+      // Randomly select rooms from the 8-room pool
+      state.currentRooms = shuffle(ROOM_POOL).slice(0, roomCount);
+
+      // Randomly select 1 or 2 family members (placed together in the same room)
+      const chosenMembers = shuffle(FAMILY_MEMBERS).slice(0, state.peopleCount);
+      state.targetMembers = chosenMembers.map(member => {
+        const useFirstName = Math.random() < 0.5;
+        return {
+          ...member,
+          useFirstName,
+          questionLabel: useFirstName ? member.firstName : member.yourRole
+        };
+      });
+
+      // Randomly assign all chosen family members into one generated room
+      const targetRoom = state.currentRooms[Math.floor(Math.random() * state.currentRooms.length)];
+      state.targetRoomId = targetRoom.id;
+
+      // Reset round tracking
+      state.foundTarget = false;
+      state.revealedWordRoomIds = new Set();
+      state.checkedRoomIds = new Set();
+      state.roundWon = false;
+      state.scramble = buildScramblePuzzle();
+
+      renderAll();
+      speakCurrentQuestion({ isAuto: true });
+      publishSessionToCloud();
+    }
+
+    /* =========================================================================
+       7. RENDERING FUNCTIONS
+       ========================================================================= */
+
+    function renderStatsAndControls() {
+      document.getElementById('stat-round').textContent = state.round;
+      document.getElementById('stat-score').textContent = state.score;
+      document.getElementById('stat-streak').textContent = state.streak;
+
+      // Sound toggle button
+      const soundIcon = document.getElementById('sound-icon');
+      const soundLabel = document.getElementById('sound-label');
+      if (soundIcon && soundLabel) {
+        soundIcon.textContent = state.soundEnabled ? '🔊' : '🔇';
+        soundLabel.textContent = state.soundEnabled ? 'Sound On' : 'Muted';
+      }
+
+      // People count buttons (1 or 2)
+      document.querySelectorAll('.people-btn').forEach(btn => {
+        const val = Number(btn.dataset.people);
+        const active = val === state.peopleCount;
+        btn.className = `people-btn btn-game px-3 py-1 rounded-xl font-display font-bold text-sm sm:text-base border-2 transition-all ${
+          active
+            ? 'bg-violet-500 text-white border-violet-700 shadow-md scale-[1.03]'
+            : 'bg-violet-50 hover:bg-violet-100 text-violet-900 border-violet-200'
+        }`;
+      });
+
+      // Room count buttons (random or 2..8)
+      document.querySelectorAll('.room-count-btn').forEach(btn => {
+        const val = btn.dataset.rooms;
+        const active = String(state.roomCountSetting) === val;
+        const basePadding = val === 'random' ? 'px-3' : 'min-w-[36px] px-2.5';
+        btn.className = `room-count-btn btn-game ${basePadding} py-1 rounded-xl font-display font-bold text-sm sm:text-base border-2 transition-all ${
+          active
+            ? 'bg-amber-500 text-white border-amber-700 shadow-md scale-[1.03]'
+            : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-200'
+        }`;
+      });
+
+      // Scramble type buttons (Sentence / Letters)
+      document.querySelectorAll('.scramble-type-btn').forEach(btn => {
+        const active = btn.dataset.scrambleType === state.scrambleType;
+        btn.className = `scramble-type-btn btn-game px-3 py-1 rounded-xl font-display font-bold text-sm sm:text-base border-2 transition-all ${
+          active
+            ? 'bg-indigo-500 text-white border-indigo-700 shadow-md scale-[1.03]'
+            : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border-indigo-200'
+        }`;
+      });
+    }
+
+    function createRoomCardHTML(room) {
+      const isOpen = state.checkedRoomIds.has(room.id);
+      const isTarget = room.id === state.targetRoomId;
+      const showMembers = isOpen && isTarget;
+
+      // Render family members inside the room with high-contrast solid labels
+      const membersHTML = showMembers
+        ? `
+          <div class="animate-pop absolute inset-x-1 bottom-1 flex items-end justify-center gap-1.5 sm:gap-2 z-10 pointer-events-none">
+            ${state.targetMembers.map(member => `
+              <div class="flex flex-col items-center">
+                <div class="${state.targetMembers.length > 1 ? 'w-12 h-12 sm:w-14 sm:h-14 xl:w-16 xl:h-16' : 'w-14 h-14 sm:w-16 sm:h-16 xl:w-20 xl:h-20'} drop-shadow-[0_4px_6px_rgba(0,0,0,0.35)]">
+                  ${member.svg}
+                </div>
+                <div class="-mt-1.5 px-2 py-0.5 rounded-lg bg-amber-950 border-2 border-amber-300 shadow-lg text-center leading-tight">
+                  <div class="font-display font-bold text-xs sm:text-sm xl:text-base text-white tracking-wide">${member.firstName}</div>
+                  <div class="font-extrabold text-[10px] sm:text-[11px] text-amber-300 uppercase tracking-wider">${member.role}</div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        `
+        : '';
+
+      const borderHighlight = showMembers
+        ? 'ring-4 ring-emerald-400 border-emerald-500 shadow-[0_0_24px_rgba(16,185,129,0.45)]'
+        : isOpen
+          ? 'border-amber-300'
+          : 'border-amber-900/40 hover:border-amber-300';
+
+      return `
+        <div
+          class="room-card relative w-full h-40 md:h-full md:min-h-[115px] rounded-2xl overflow-hidden border-4 ${borderHighlight} ${room.bg} shadow-lg select-none cursor-pointer group transition-all"
+          data-room-id="${room.id}"
+          role="button"
+          tabindex="0"
+          aria-label="${room.name}"
+        >
+          <!-- Room Illustration -->
+          <div class="absolute inset-0">
+            ${room.svg}
+          </div>
+
+          <!-- Top Bar Inside Open Room: Always-Visible Room Name Badge & Hide Toggle -->
+          <div class="absolute top-1.5 inset-x-1.5 z-20 flex items-center justify-between gap-1">
+            <span class="px-2.5 py-0.5 rounded-xl bg-amber-950 text-white font-display font-bold text-base sm:text-lg lg:text-xl shadow-md border-2 border-amber-300/80 tracking-wide">
+              ${room.name}
+            </span>
+
+            ${isOpen ? `
+              <button type="button"
+                class="room-box-toggle btn-game px-2 py-0.5 rounded-lg bg-white/95 hover:bg-amber-100 text-amber-950 border-2 border-amber-400 font-display font-bold text-xs sm:text-sm shadow-md"
+                data-room-id="${room.id}"
+                title="Hide room"
+              >
+                🙈 Hide
+              </button>
+            ` : ''}
+          </div>
+
+          <!-- Family Member(s) Inside When Found -->
+          ${membersHTML}
+
+          <!-- Interactive Door Cover (Closed State) with Prominent Room Nameplate -->
+          <div class="room-door ${isOpen ? 'opened' : ''} absolute inset-0 z-30 bg-gradient-to-b ${room.doorColor} p-2 flex flex-col items-center justify-center text-white shadow-inner">
+            <!-- Door Panel Trim -->
+            <div class="w-full h-full rounded-xl border-4 border-white/40 bg-black/10 flex flex-col items-center justify-center gap-1 sm:gap-1.5 relative px-2">
+              <!-- Door Handle -->
+              <div class="absolute right-2.5 top-1/2 -translate-y-1/2 w-3 h-3 rounded-full bg-amber-200 border-2 border-amber-700 shadow"></div>
+              <span class="text-xl sm:text-2xl drop-shadow leading-none">🚪</span>
+              <span class="px-3 py-0.5 rounded-xl bg-amber-950/90 text-white font-display font-bold text-base sm:text-lg lg:text-xl shadow-md border-2 border-amber-300 tracking-wide text-center leading-tight">
+                ${room.name}
+              </span>
+              <span class="px-2.5 py-0.5 rounded-full bg-white/95 text-amber-950 font-display font-bold text-xs sm:text-sm shadow-md border-2 border-white">
+                👁️ Show
+              </span>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderHouse() {
+      const interiorRooms = state.currentRooms.filter(r => r.placement === 'interior');
+      const garageRoom = state.currentRooms.find(r => r.placement === 'garage');
+      const yardRoom = state.currentRooms.find(r => r.placement === 'yard');
+
+      const mainHouseWrapper = document.getElementById('main-house-wrapper');
+      const interiorGrid = document.getElementById('interior-grid');
+      const garageSlot = document.getElementById('garage-slot');
+      const garageContainer = document.getElementById('garage-container');
+      const yardSlot = document.getElementById('yard-slot');
+      const yardContainer = document.getElementById('yard-container');
+
+      const isTwoStory = interiorRooms.length >= 4;
+
+      // Render Main Interior House
+      if (interiorRooms.length > 0) {
+        mainHouseWrapper.classList.remove('hidden');
+        mainHouseWrapper.classList.add('flex');
+        mainHouseWrapper.classList.toggle('md:max-h-[340px]', !isTwoStory);
+
+        let gridLayout = 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 md:grid-rows-2';
+        if (interiorRooms.length === 1) {
+          gridLayout = 'grid-cols-1 max-w-md mx-auto w-full md:grid-rows-1';
+        } else if (interiorRooms.length === 2) {
+          gridLayout = 'grid-cols-1 sm:grid-cols-2 md:grid-rows-1';
+        } else if (interiorRooms.length === 3) {
+          gridLayout = 'grid-cols-1 sm:grid-cols-3 md:grid-rows-1';
+        } else if (interiorRooms.length === 4) {
+          gridLayout = 'grid-cols-1 sm:grid-cols-2 md:grid-rows-2';
+        }
+
+        interiorGrid.className = `flex-1 min-h-0 h-full grid ${gridLayout} gap-2 sm:gap-2.5 bg-[#5c3317] p-2 sm:p-2.5 rounded-xl`;
+        interiorGrid.innerHTML = interiorRooms.map(createRoomCardHTML).join('');
+      } else {
+        mainHouseWrapper.classList.add('hidden');
+        mainHouseWrapper.classList.remove('flex');
+        interiorGrid.innerHTML = '';
+      }
+
+      // Match Garage & Yard height cleanly to 1st floor of the house (no vertical overflow)
+      const sideHeightClasses = isTwoStory
+        ? ['md:h-[52%]', 'md:max-h-[260px]']
+        : ['md:h-full', 'md:max-h-[310px]'];
+      const clearSideHeight = ['md:h-[52%]', 'md:max-h-[260px]', 'md:h-full', 'md:max-h-[310px]'];
+
+      // Render Attached Garage
+      garageSlot.classList.remove(...clearSideHeight);
+      if (garageRoom) {
+        garageSlot.classList.remove('hidden');
+        garageSlot.classList.add('flex', ...sideHeightClasses);
+        garageContainer.innerHTML = createRoomCardHTML(garageRoom);
+      } else {
+        garageSlot.classList.add('hidden');
+        garageSlot.classList.remove('flex');
+        garageContainer.innerHTML = '';
+      }
+
+      // Render Outdoor Yard
+      yardSlot.classList.remove(...clearSideHeight);
+      if (yardRoom) {
+        yardSlot.classList.remove('hidden');
+        yardSlot.classList.add('flex', ...sideHeightClasses);
+        yardContainer.innerHTML = createRoomCardHTML(yardRoom);
+      } else {
+        yardSlot.classList.add('hidden');
+        yardSlot.classList.remove('flex');
+        yardContainer.innerHTML = '';
+      }
+
+      // Bind Room Card Clicks
+      document.querySelectorAll('.room-card').forEach(card => {
+        const roomId = card.dataset.roomId;
+        card.addEventListener('click', (e) => {
+          if (e.target.closest('.room-box-toggle')) return;
+          handleRoomCardClick(roomId, card);
+        });
+        card.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            handleRoomCardClick(roomId, card);
+          }
+        });
+      });
+
+      // Bind Per-Room Hide Buttons
+      document.querySelectorAll('.room-box-toggle').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const roomId = btn.dataset.roomId;
+          toggleRoomVisibility(roomId, false);
+        });
+      });
+    }
+
+    function handleRoomCardClick(roomId, cardEl) {
+      const isAlreadyOpen = state.checkedRoomIds.has(roomId);
+      if (isAlreadyOpen) {
+        // Clicking an already-open room ensures its word is unlocked in the scramble bank
+        if (!state.revealedWordRoomIds.has(roomId)) {
+          state.revealedWordRoomIds.add(roomId);
+          playPopSound();
+          renderHouse();
+          renderScrambleSection();
+        }
+        return;
+      }
+
+      // Open the room and unlock its lowercase name in the scramble bank
+      state.checkedRoomIds.add(roomId);
+      state.revealedWordRoomIds.add(roomId);
+
+      if (roomId === state.targetRoomId) {
+        state.foundTarget = true;
+        playFoundChime();
+      } else {
+        playWrongBump();
+      }
+
+      renderHouse();
+      renderScrambleSection();
+      publishSessionToCloud();
+
+      // Gentle shake feedback on empty room
+      if (roomId !== state.targetRoomId) {
+        const updatedCard = document.querySelector(`.room-card[data-room-id="${roomId}"]`);
+        if (updatedCard) {
+          updatedCard.classList.add('animate-shake');
+          setTimeout(() => updatedCard.classList.remove('animate-shake'), 450);
+        }
+      }
+    }
+
+    function toggleRoomVisibility(roomId, shouldShow) {
+      if (shouldShow) {
+        state.checkedRoomIds.add(roomId);
+        state.revealedWordRoomIds.add(roomId);
+        if (roomId === state.targetRoomId) {
+          state.foundTarget = true;
+        }
+      } else {
+        state.checkedRoomIds.delete(roomId);
+        state.revealedWordRoomIds.delete(roomId);
+        if (roomId === state.targetRoomId && !state.roundWon) {
+          state.foundTarget = false;
+        }
+      }
+      playPopSound();
+      renderHouse();
+      renderScrambleSection();
+      publishSessionToCloud();
+    }
+
+    function toggleTargetRoomWordBox() {
+      if (!state.targetRoomId) return;
+      const currentlyShown = isTargetWordRevealed();
+      if (currentlyShown) {
+        state.revealedWordRoomIds.delete(state.targetRoomId);
+        // Remove room word from sentence slots if placed while hiding
+        if (state.scramble && state.scramble.type === 'words' && !state.scramble.solved) {
+          state.scramble.slots = state.scramble.slots.map(tileId => {
+            const tile = state.scramble.bank.find(t => t.id === tileId);
+            return tile && tile.isRoomWord ? null : tileId;
+          });
+        }
+      } else {
+        state.revealedWordRoomIds.add(state.targetRoomId);
+      }
+      playPopSound();
+      renderHouse();
+      renderScrambleSection();
+      publishSessionToCloud();
+    }
+
+    /* =========================================================================
+       8. BOTTOM SCRAMBLED ANSWER SECTION
+       ========================================================================= */
+
+    function renderScrambleSection() {
+      const container = document.getElementById('scramble-cards-grid');
+      const helperActions = document.getElementById('scramble-helper-actions');
+      if (!container || !state.scramble) return;
+
+      const s = state.scramble;
+      const roomWordRevealed = isTargetWordRevealed() || s.solved;
+
+      // Hide helper buttons (Hint/Shuffle/Clear) once solved
+      if (helperActions) {
+        helperActions.classList.toggle('hidden', s.solved);
+      }
+
+      // Solved Celebration Card
+      if (s.solved) {
+        const solvedSentence = getAnswerSentence();
+        container.innerHTML = `
+          <div class="rounded-2xl bg-gradient-to-r from-emerald-50 to-teal-50 border-4 border-emerald-400 px-4 py-2.5 sm:px-5 sm:py-3 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-md animate-pop">
+            <div class="flex items-center gap-2.5 text-center sm:text-left">
+              <span class="text-3xl sm:text-4xl">🎉</span>
+              <div>
+                <div class="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-emerald-700">Great Job!</div>
+                <div class="font-display font-bold text-xl sm:text-2xl lg:text-3xl text-emerald-950">${solvedSentence}</div>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center justify-center gap-2">
+              <button id="btn-solved-play-answer" type="button"
+                class="btn-game px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white border-b-4 border-emerald-700 font-display font-bold text-base sm:text-lg shadow-md">
+                🔊 Play Answer
+              </button>
+              <button id="btn-solved-next" type="button"
+                class="btn-game px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white border-b-4 border-amber-700 font-display font-bold text-base sm:text-lg shadow-md">
+                🏠 Next House →
+              </button>
+            </div>
+          </div>
+        `;
+
+        document.getElementById('btn-solved-play-answer')?.addEventListener('click', () => {
+          if (!state.soundEnabled) {
+            state.soundEnabled = true;
+            renderStatsAndControls();
+          }
+          speakCurrentAnswer();
+        });
+        document.getElementById('btn-solved-next')?.addEventListener('click', () => {
+          generateNewHouse(true);
+        });
+        return;
+      }
+
+      const errorClass = s.hasError ? 'animate-shake border-rose-400 bg-rose-50' : 'border-amber-200 bg-amber-50/70';
+
+      if (s.type === 'words') {
+        const usedIds = new Set(s.slots.filter(Boolean));
+
+        const slotsHTML = s.slots.map((tileId, idx) => {
+          if (!tileId) {
+            return `
+              <div class="min-w-[74px] sm:min-w-[96px] h-11 sm:h-12 lg:h-13 px-3 rounded-xl border-3 border-dashed border-amber-300 bg-white/80 flex items-center justify-center text-amber-300 font-display font-bold text-lg">
+                ${idx + 1}
+              </div>
+            `;
+          }
+          const tile = s.bank.find(t => t.id === tileId);
+          return `
+            <button type="button" data-slot-index="${idx}"
+              class="scramble-slot-btn btn-game min-w-[74px] sm:min-w-[96px] h-11 sm:h-12 lg:h-13 px-3.5 sm:px-4 rounded-xl bg-sky-500 hover:bg-sky-600 text-white border-b-4 border-sky-700 font-display font-bold text-lg sm:text-xl lg:text-2xl shadow-md">
+              ${tile ? tile.text : ''}
+            </button>
+          `;
+        }).join('');
+
+        const bankHTML = s.bank.map(tile => {
+          const isUsed = usedIds.has(tile.id);
+
+          if (tile.isRoomWord) {
+            if (!roomWordRevealed) {
+              // Hidden room word box with direct Show toggle on the box itself
+              return `
+                <div class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-xl bg-amber-100 border-3 border-dashed border-amber-400 shadow-sm">
+                  <button type="button" class="toggle-room-word-btn btn-game flex items-center gap-2 font-display font-bold text-lg sm:text-xl text-amber-900"
+                    title="Press the room in the house or click here to reveal the part of the house">
+                    <span>🏠 ?</span>
+                    <span class="px-2 py-0.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs sm:text-sm shadow">👁️ Show</span>
+                  </button>
+                </div>
+              `;
+            }
+
+            // Revealed room word tile with direct Hide toggle on the box itself
+            return `
+              <div class="inline-flex items-center gap-1 rounded-xl ${isUsed ? 'opacity-35 pointer-events-none' : ''}">
+                <button type="button" data-tile-id="${tile.id}" ${isUsed ? 'disabled' : ''}
+                  class="scramble-bank-btn btn-game px-4 sm:px-5 py-1.5 sm:py-2 rounded-l-xl rounded-r-md bg-emerald-100 hover:bg-emerald-200 text-emerald-950 border-2 border-b-4 border-emerald-500 font-display font-bold text-lg sm:text-xl lg:text-2xl shadow-sm">
+                  ${tile.text}
+                </button>
+                <button type="button"
+                  class="toggle-room-word-btn btn-game px-2 py-1.5 sm:py-2 rounded-r-xl rounded-l-md bg-emerald-600 hover:bg-emerald-700 text-white border-b-4 border-emerald-800 font-display font-bold text-sm sm:text-base shadow-sm"
+                  title="Hide room word">
+                  🙈
+                </button>
+              </div>
+            `;
+          }
+
+          return `
+            <button type="button" data-tile-id="${tile.id}" ${isUsed ? 'disabled' : ''}
+              class="scramble-bank-btn btn-game px-4 sm:px-5 py-1.5 sm:py-2 rounded-xl border-2 border-b-4 font-display font-bold text-lg sm:text-xl lg:text-2xl shadow-sm transition-all ${
+                isUsed
+                  ? 'bg-slate-100 text-slate-300 border-slate-200 cursor-default scale-95'
+                  : 'bg-white hover:bg-amber-50 text-amber-950 border-amber-400 hover:border-amber-500'
+              }">
+              ${tile.text}
+            </button>
+          `;
+        }).join('');
+
+        container.innerHTML = `
+          <div class="rounded-2xl border-2 ${errorClass} px-3 py-2.5 sm:px-4 sm:py-3 flex flex-col gap-2.5 transition-colors">
+            <!-- Answer Slots Row -->
+            <div class="flex flex-wrap items-center justify-center gap-2 sm:gap-2.5 min-h-[48px]">
+              ${slotsHTML}
+              <span class="font-display font-bold text-2xl sm:text-3xl text-amber-900 select-none">.</span>
+            </div>
+
+            <!-- Scrambled Word Bank -->
+            <div class="flex flex-wrap items-center justify-center gap-2 sm:gap-2.5 pt-2 border-t-2 border-amber-200/80">
+              ${bankHTML}
+            </div>
+          </div>
+        `;
+      } else {
+        // Letters Mode
+        const usedIds = new Set(s.slotTemplate.filter(sl => !sl.isSpace && sl.tileId).map(sl => sl.tileId));
+
+        const slotsHTML = s.slotTemplate.map((sl, idx) => {
+          if (sl.isSpace) {
+            return `<div class="w-4 sm:w-6"></div>`;
+          }
+          if (!sl.tileId) {
+            return `
+              <div class="w-10 h-11 sm:w-12 sm:h-12 rounded-xl border-3 border-dashed border-amber-300 bg-white/80 flex items-center justify-center text-amber-300 font-display font-bold text-lg">
+                _
+              </div>
+            `;
+          }
+          const tile = s.bank.find(t => t.id === sl.tileId);
+          return `
+            <button type="button" data-slot-index="${idx}"
+              class="scramble-slot-btn btn-game w-10 h-11 sm:w-12 sm:h-12 rounded-xl bg-sky-500 hover:bg-sky-600 text-white border-b-4 border-sky-700 font-display font-bold text-xl sm:text-2xl shadow-md">
+              ${tile ? tile.text : ''}
+            </button>
+          `;
+        }).join('');
+
+        const bankHTML = s.bank.map(tile => {
+          const isUsed = usedIds.has(tile.id);
+          if (!roomWordRevealed) {
+            return `
+              <button type="button"
+                class="toggle-room-word-btn btn-game w-10 h-11 sm:w-12 sm:h-12 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-800 border-2 border-dashed border-amber-400 font-display font-bold text-xl sm:text-2xl shadow-sm"
+                title="Press the room in the house or click to reveal letters">
+                ?
+              </button>
+            `;
+          }
+          return `
+            <button type="button" data-tile-id="${tile.id}" ${isUsed ? 'disabled' : ''}
+              class="scramble-bank-btn btn-game w-10 h-11 sm:w-12 sm:h-12 rounded-xl border-2 border-b-4 font-display font-bold text-xl sm:text-2xl shadow-sm transition-all ${
+                isUsed
+                  ? 'bg-slate-100 text-slate-300 border-slate-200 cursor-default scale-95'
+                  : 'bg-white hover:bg-emerald-50 text-amber-950 border-emerald-400 hover:border-emerald-500'
+              }">
+              ${tile.text}
+            </button>
+          `;
+        }).join('');
+
+        container.innerHTML = `
+          <div class="rounded-2xl border-2 ${errorClass} px-3 py-2.5 sm:px-4 sm:py-3 flex flex-col gap-2.5 transition-colors">
+            <!-- Pronoun Starter + Letter Slots -->
+            <div class="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 min-h-[48px]">
+              <span class="font-display font-bold text-xl sm:text-2xl lg:text-3xl text-amber-950 mr-1.5">${s.starter}</span>
+              ${slotsHTML}
+              <span class="font-display font-bold text-2xl sm:text-3xl text-amber-900 select-none">.</span>
+            </div>
+
+            <!-- Letter Bank Box with Direct Show/Hide Toggle -->
+            <div class="flex flex-wrap items-center justify-center gap-2 pt-2 border-t-2 border-amber-200/80">
+              <button type="button"
+                class="toggle-room-word-btn btn-game px-3 py-1.5 rounded-xl ${
+                  roomWordRevealed
+                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-b-4 border-emerald-800'
+                    : 'bg-amber-500 hover:bg-amber-600 text-white border-b-4 border-amber-700'
+                } font-display font-bold text-sm sm:text-base shadow-sm mr-1">
+                ${roomWordRevealed ? '🙈 Hide' : '👁️ Show'}
+              </button>
+              ${bankHTML}
+            </div>
+          </div>
+        `;
+      }
+
+      // Bind Scramble Interactions
+      container.querySelectorAll('.toggle-room-word-btn').forEach(btn => {
+        btn.addEventListener('click', toggleTargetRoomWordBox);
+      });
+      container.querySelectorAll('.scramble-bank-btn').forEach(btn => {
+        btn.addEventListener('click', () => handleBankTileClick(btn.dataset.tileId));
+      });
+      container.querySelectorAll('.scramble-slot-btn').forEach(btn => {
+        btn.addEventListener('click', () => handleSlotClick(Number(btn.dataset.slotIndex)));
+      });
+    }
+
+    function handleBankTileClick(tileId) {
+      const s = state.scramble;
+      if (!s || s.solved) return;
+      s.hasError = false;
+
+      if (s.type === 'words') {
+        const emptyIdx = s.slots.indexOf(null);
+        if (emptyIdx === -1) return;
+        s.slots[emptyIdx] = tileId;
+      } else {
+        const emptySlot = s.slotTemplate.find(sl => !sl.isSpace && !sl.tileId);
+        if (!emptySlot) return;
+        emptySlot.tileId = tileId;
+      }
+
+      playPopSound();
+      checkScrambleCompletion();
+      renderScrambleSection();
+    }
+
+    function handleSlotClick(slotIndex) {
+      const s = state.scramble;
+      if (!s || s.solved) return;
+      s.hasError = false;
+
+      if (s.type === 'words') {
+        s.slots[slotIndex] = null;
+      } else if (s.slotTemplate[slotIndex] && !s.slotTemplate[slotIndex].isSpace) {
+        s.slotTemplate[slotIndex].tileId = null;
+      }
+
+      playPopSound();
+      renderScrambleSection();
+    }
+
+    function checkScrambleCompletion() {
+      const s = state.scramble;
+      if (!s || s.solved) return;
+
+      let allFilled = false;
+      let isCorrect = false;
+
+      if (s.type === 'words') {
+        allFilled = s.slots.every(Boolean);
+        if (allFilled) {
+          const built = s.slots.map(id => {
+            const t = s.bank.find(item => item.id === id);
+            return t ? t.text : '';
+          });
+          isCorrect = built.join('|') === s.solution.join('|');
+        }
+      } else {
+        const letterSlots = s.slotTemplate.filter(sl => !sl.isSpace);
+        allFilled = letterSlots.every(sl => Boolean(sl.tileId));
+        if (allFilled) {
+          isCorrect = letterSlots.every(sl => {
+            const t = s.bank.find(item => item.id === sl.tileId);
+            return t && t.text === sl.expected;
+          });
+        }
+      }
+
+      if (!allFilled) return;
+
+      if (isCorrect) {
+        s.solved = true;
+        s.hasError = false;
+        state.roundWon = true;
+        state.foundTarget = true;
+        state.checkedRoomIds.add(state.targetRoomId);
+        state.revealedWordRoomIds.add(state.targetRoomId);
+        state.score += 10;
+        state.streak += 1;
+
+        playSuccessChime();
+        launchConfetti();
+        renderStatsAndControls();
+        renderHouse();
+        setTimeout(() => speakCurrentAnswer(), 380);
+      } else {
+        s.hasError = true;
+        state.streak = 0;
+        playWrongBump();
+        renderStatsAndControls();
+      }
+    }
+
+    function handleScrambleHint() {
+      const s = state.scramble;
+      if (!s || s.solved) return;
+      s.hasError = false;
+
+      // Ensure room word is revealed when using a hint
+      if (!isTargetWordRevealed()) {
+        state.revealedWordRoomIds.add(state.targetRoomId);
+        renderHouse();
+      }
+
+      if (s.type === 'words') {
+        // Find first slot that is empty or wrong
+        let targetIdx = s.slots.findIndex((id, idx) => {
+          const t = s.bank.find(item => item.id === id);
+          return !t || t.text !== s.solution[idx];
+        });
+        if (targetIdx === -1) return;
+
+        const neededText = s.solution[targetIdx];
+        const neededTile = s.bank.find(item => item.text === neededText);
+        if (!neededTile) return;
+
+        // If neededTile is already placed in a different slot, clear it from there
+        const existingIdx = s.slots.indexOf(neededTile.id);
+        if (existingIdx !== -1) s.slots[existingIdx] = null;
+
+        s.slots[targetIdx] = neededTile.id;
+      } else {
+        const targetSlotIdx = s.slotTemplate.findIndex(sl => {
+          if (sl.isSpace) return false;
+          const t = s.bank.find(item => item.id === sl.tileId);
+          return !t || t.text !== sl.expected;
+        });
+        if (targetSlotIdx === -1) return;
+
+        const targetSlot = s.slotTemplate[targetSlotIdx];
+        const usedCorrectIds = new Set(
+          s.slotTemplate
+            .filter((sl, i) => !sl.isSpace && i < targetSlotIdx && sl.tileId)
+            .map(sl => sl.tileId)
+        );
+        const neededTile = s.bank.find(
+          item => item.text === targetSlot.expected && !usedCorrectIds.has(item.id)
+        );
+        if (!neededTile) return;
+
+        // Free neededTile if used in a later slot
+        s.slotTemplate.forEach(sl => {
+          if (!sl.isSpace && sl.tileId === neededTile.id) {
+            sl.tileId = null;
+          }
+        });
+        targetSlot.tileId = neededTile.id;
+      }
+
+      playPopSound();
+      checkScrambleCompletion();
+      renderScrambleSection();
+    }
+
+    function handleScrambleShuffle() {
+      const s = state.scramble;
+      if (!s || s.solved) return;
+      s.bank = scrambleDistinct(s.bank, t => t.text);
+      playPopSound();
+      renderScrambleSection();
+    }
+
+    function handleScrambleClear() {
+      const s = state.scramble;
+      if (!s || s.solved) return;
+      s.hasError = false;
+      if (s.type === 'words') {
+        s.slots = s.slots.map(() => null);
+      } else {
+        s.slotTemplate.forEach(sl => {
+          if (!sl.isSpace) sl.tileId = null;
+        });
+      }
+      playPopSound();
+      renderScrambleSection();
+    }
+
+    function renderAll() {
+      renderStatsAndControls();
+      renderHouse();
+      renderScrambleSection();
+      if (isQRModalOpen()) {
+        renderQRModalDetails();
+      }
+    }
+
+    /* =========================================================================
+       9. CLOUD SYNC, QR CODE SHARING & STUDENT REARRANGE SCREEN
+       ========================================================================= */
+
+    async function initCloudSync() {
+      if (typeof __firebase_config === 'undefined' || !__firebase_config) {
+        updateSyncBadges('offline');
+        return false;
+      }
+
+      try {
+        const firebaseConfig = typeof __firebase_config === 'string'
+          ? JSON.parse(__firebase_config)
+          : __firebase_config;
+
+        fb.app = initializeApp(firebaseConfig);
+        fb.db = getFirestore(fb.app);
+        fb.auth = getAuth(fb.app);
+
+        // RULE 3: Authenticate FIRST before any Firestore reads or writes
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(fb.auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(fb.auth);
+        }
+
+        fb.user = fb.auth.currentUser;
+        if (!fb.user) {
+          updateSyncBadges('offline');
+          return false;
+        }
+
+        fb.ready = true;
+        updateSyncBadges('live');
+        return true;
+      } catch (e) {
+        fb.ready = false;
+        updateSyncBadges('offline');
+        return false;
+      }
+    }
+
+    function updateSyncBadges(mode) {
+      const qrStatus = document.getElementById('qr-sync-status');
+      const studentSync = document.getElementById('student-sync-label');
+
+      if (mode === 'live') {
+        if (qrStatus) {
+          qrStatus.textContent = '🟢 Live Sync On';
+          qrStatus.className = 'px-3 py-1 rounded-xl bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold text-xs sm:text-sm';
+        }
+        if (studentSync) {
+          studentSync.textContent = '🟢 Live Synced';
+        }
+      } else {
+        if (qrStatus) {
+          qrStatus.textContent = '🔗 Direct QR Link';
+          qrStatus.className = 'px-3 py-1 rounded-xl bg-sky-100 text-sky-900 border border-sky-300 font-bold text-xs sm:text-sm';
+        }
+        if (studentSync) {
+          studentSync.textContent = state.isStudentPreview ? '👀 Preview Mode' : '📱 Ready';
+        }
+      }
+    }
+
+    async function publishSessionToCloud() {
+      if (state.isStudentMode) return;
+      if (isQRModalOpen()) {
+        renderQRModalDetails();
+      }
+      if (!fb.ready || !fb.user || !state.sessionCode) return;
+
+      const room = getTargetRoom();
+      if (!room) return;
+      const { pronoun, verb } = getPronounAndVerb();
+
+      try {
+        // RULE 1: Strict public path /artifacts/{appId}/public/data/house_sessions/{sessionCode}
+        const sessionRef = doc(fb.db, 'artifacts', fb.appId, 'public', 'data', 'house_sessions', state.sessionCode);
+        await setDoc(sessionRef, {
+          sessionCode: state.sessionCode,
+          round: state.round,
+          roomId: room.id,
+          roomName: room.name,
+          pronoun,
+          verb,
+          scrambleType: state.scrambleType,
+          roomWordRevealed: state.studentWordAlwaysVisible || isTargetWordRevealed() || state.roundWon,
+          questionText: getQuestionSpeechText(),
+          updatedAt: Date.now()
+        });
+      } catch (e) {
+        // Ignore transient sync errors so classroom play is uninterrupted
+      }
+    }
+
+    function subscribeToStudentSubmissions() {
+      if (!fb.ready || !fb.user || !state.sessionCode) return;
+      if (fb.unsubSubmissions) fb.unsubSubmissions();
+
+      // RULE 1 & RULE 2: Simple collection fetch with filtering in JS memory
+      const submissionsCol = collection(fb.db, 'artifacts', fb.appId, 'public', 'data', 'house_submissions');
+      fb.unsubSubmissions = onSnapshot(
+        submissionsCol,
+        (snapshot) => {
+          const items = [];
+          snapshot.forEach((docSnap) => {
+            const d = docSnap.data();
+            if (d && d.sessionCode === state.sessionCode && Number(d.round) === state.round) {
+              items.push(d);
+            }
+          });
+          items.sort((a, b) => (a.solvedAt || 0) - (b.solvedAt || 0));
+          state.studentSubmissions = items;
+          renderStudentSubmissionsUI();
+        },
+        () => {
+          // Error callback required by Firestore listener rules
+        }
+      );
+    }
+
+    function renderStudentSubmissionsUI() {
+      const topBadge = document.getElementById('qr-solved-badge');
+      const countEl = document.getElementById('qr-solved-count');
+      const roundEl = document.getElementById('qr-round-num');
+      const listEl = document.getElementById('qr-students-list');
+
+      // Filter again in case round just incremented before next snapshot
+      const activeList = state.studentSubmissions.filter(
+        item => item.sessionCode === state.sessionCode && Number(item.round) === state.round
+      );
+
+      if (roundEl) roundEl.textContent = state.round;
+      if (countEl) countEl.textContent = activeList.length;
+
+      if (topBadge) {
+        if (activeList.length > 0) {
+          topBadge.textContent = activeList.length;
+          topBadge.classList.remove('hidden');
+        } else {
+          topBadge.classList.add('hidden');
+        }
+      }
+
+      if (listEl) {
+        if (activeList.length === 0) {
+          listEl.innerHTML = `<span class="text-emerald-700/75 font-semibold">Waiting for students to solve...</span>`;
+        } else {
+          listEl.innerHTML = activeList.map(item => {
+            const safeName = escapeHTML(item.studentName || 'Student');
+            return `<span class="px-2.5 py-0.5 rounded-full bg-white border border-emerald-300 text-emerald-900 text-xs font-extrabold shadow-xs">✅ ${safeName}</span>`;
+          }).join('');
+        }
+      }
+    }
+
+    function escapeHTML(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function getReachableBaseUrl() {
+      if (state.customBaseUrl && /^https?:\/\//i.test(state.customBaseUrl.trim())) {
+        return state.customBaseUrl.trim().split('?')[0].split('#')[0];
+      }
+      const proto = window.location.protocol;
+      if (proto === 'http:' || proto === 'https:') {
+        return window.location.origin + window.location.pathname;
+      }
+      return '';
+    }
+
+    function buildStudentShareUrl() {
+      const room = getTargetRoom();
+      const { pronoun, verb } = getPronounAndVerb();
+      const params = new URLSearchParams();
+      params.set('student', '1');
+      params.set('s', state.sessionCode);
+
+      if (room) {
+        params.set('rm', room.id);
+        params.set('pr', pronoun);
+        params.set('vb', verb);
+        params.set('tp', state.scrambleType === 'letters' ? 'l' : 'w');
+        params.set('rv', (state.studentWordAlwaysVisible || isTargetWordRevealed() || state.roundWon) ? '1' : '0');
+        params.set('rd', String(state.round));
+      }
+
+      const base = getReachableBaseUrl();
+      if (base) {
+        return `${base}?${params.toString()}`;
+      }
+      return `?${params.toString()}`;
+    }
+
+    function isQRModalOpen() {
+      const modal = document.getElementById('qr-modal');
+      return modal && !modal.classList.contains('hidden');
+    }
+
+    function renderQRModalDetails() {
+      const qrBox = document.getElementById('qr-code-box');
+      const codeEl = document.getElementById('qr-session-code');
+      const shareInput = document.getElementById('qr-share-link');
+      const hostWarning = document.getElementById('qr-host-warning');
+      const btnSync = document.getElementById('btn-student-word-sync');
+      const btnAlways = document.getElementById('btn-student-word-always');
+
+      if (codeEl) codeEl.textContent = state.sessionCode;
+
+      // Toggle styling for student word visibility preference
+      if (btnSync && btnAlways) {
+        const syncActive = !state.studentWordAlwaysVisible;
+        btnSync.className = `btn-game px-2.5 py-1.5 rounded-xl font-display font-bold text-sm border-2 transition-all ${
+          syncActive
+            ? 'bg-indigo-500 text-white border-indigo-700 shadow-sm'
+            : 'bg-white hover:bg-amber-100 text-amber-950 border-amber-300'
+        }`;
+        btnAlways.className = `btn-game px-2.5 py-1.5 rounded-xl font-display font-bold text-sm border-2 transition-all ${
+          !syncActive
+            ? 'bg-emerald-500 text-white border-emerald-700 shadow-sm'
+            : 'bg-white hover:bg-amber-100 text-amber-950 border-amber-300'
+        }`;
+      }
+
+      // Show optional hosted URL box if running inside an iframe/local preview
+      const isHttp = window.location.protocol === 'http:' || window.location.protocol === 'https:';
+      if (hostWarning) {
+        hostWarning.classList.toggle('hidden', isHttp);
+      }
+
+      const shareUrl = buildStudentShareUrl();
+      if (shareInput) shareInput.value = shareUrl;
+
+      // Generate Crisp QR Code
+      if (qrBox) {
+        qrBox.innerHTML = '';
+        try {
+          if (typeof QRCode !== 'undefined') {
+            new QRCode(qrBox, {
+              text: shareUrl,
+              width: 210,
+              height: 210,
+              colorDark: '#1e1b4b',
+              colorLight: '#ffffff',
+              correctLevel: QRCode.CorrectLevel.M
+            });
+          } else {
+            qrBox.innerHTML = `<div class="text-center text-sm font-bold text-slate-600 p-4">QR generator unavailable offline.<br/>Use the Copy Link button.</div>`;
+          }
+        } catch (e) {
+          qrBox.innerHTML = `<div class="text-center text-sm font-bold text-rose-700 p-4">Could not render QR code.<br/>Use the Copy Link button.</div>`;
+        }
+      }
+
+      renderStudentSubmissionsUI();
+    }
+
+    function openQRModal() {
+      const modal = document.getElementById('qr-modal');
+      if (!modal) return;
+      modal.classList.remove('hidden');
+      publishSessionToCloud();
+      renderQRModalDetails();
+    }
+
+    function closeQRModal() {
+      const modal = document.getElementById('qr-modal');
+      if (!modal) return;
+      modal.classList.add('hidden');
+    }
+
+    function copyShareLink() {
+      const input = document.getElementById('qr-share-link');
+      const btn = document.getElementById('btn-copy-qr-link');
+      if (!input) return;
+
+      try {
+        input.focus();
+        input.select();
+        input.setSelectionRange(0, input.value.length);
+        document.execCommand('copy');
+        if (btn) {
+          btn.textContent = '✅ Copied!';
+          setTimeout(() => { btn.textContent = '📋 Copy'; }, 1600);
+        }
+      } catch (e) {
+        if (btn) {
+          btn.textContent = 'Select & Copy';
+          setTimeout(() => { btn.textContent = '📋 Copy'; }, 1600);
+        }
+      }
+    }
+
+    /* ----- Student Mode Scramble Builder & View ----- */
+
+    function buildStudentScrambleFromMeta(meta) {
+      if (!meta || !meta.roomName) return null;
+
+      if (meta.scrambleType === 'words') {
+        const solutionTokens = [
+          { text: meta.pronoun, isRoomWord: false },
+          { text: meta.verb, isRoomWord: false },
+          { text: 'in', isRoomWord: false },
+          { text: 'the', isRoomWord: false },
+          { text: meta.roomName, isRoomWord: true }
+        ];
+        const tiles = solutionTokens.map((tok, idx) => ({
+          id: `sw-${idx}`,
+          text: tok.text,
+          isRoomWord: tok.isRoomWord
+        }));
+        return {
+          type: 'words',
+          solution: solutionTokens.map(t => t.text),
+          slots: new Array(solutionTokens.length).fill(null),
+          bank: scrambleDistinct(tiles, t => t.text),
+          solved: false,
+          hasError: false
+        };
+      } else {
+        const chars = meta.roomName.split('');
+        const letterTiles = [];
+        const slotTemplate = chars.map((ch, idx) => {
+          if (ch === ' ') return { isSpace: true, value: ' ' };
+          const tile = { id: `sl-${idx}`, text: ch };
+          letterTiles.push(tile);
+          return { isSpace: false, expected: ch, tileId: null };
+        });
+        return {
+          type: 'letters',
+          starter: `${meta.pronoun} ${meta.verb} in the`,
+          slotTemplate,
+          bank: scrambleDistinct(letterTiles, t => t.text),
+          solved: false,
+          hasError: false
+        };
+      }
+    }
+
+    function applyIncomingStudentMeta(nextMeta) {
+      if (!nextMeta || !nextMeta.roomName) return;
+      const prev = state.studentPuzzleMeta;
+      const puzzleChanged = !prev ||
+        prev.round !== nextMeta.round ||
+        prev.roomName !== nextMeta.roomName ||
+        prev.pronoun !== nextMeta.pronoun ||
+        prev.verb !== nextMeta.verb ||
+        prev.scrambleType !== nextMeta.scrambleType;
+
+      state.studentPuzzleMeta = { ...nextMeta };
+
+      if (puzzleChanged || !state.studentScramble) {
+        state.studentScramble = buildStudentScrambleFromMeta(nextMeta);
+      } else if (!nextMeta.roomWordRevealed && state.studentScramble.type === 'words' && !state.studentScramble.solved) {
+        // If teacher re-hid the room word, return the room word tile from slots
+        state.studentScramble.slots = state.studentScramble.slots.map(tileId => {
+          const tile = state.studentScramble.bank.find(t => t.id === tileId);
+          return tile && tile.isRoomWord ? null : tileId;
+        });
+      }
+
+      renderStudentView();
+    }
+
+    function subscribeToSessionAsStudent(sessionCode) {
+      if (!fb.ready || !fb.user || !sessionCode) return;
+      if (fb.unsubSession) fb.unsubSession();
+
+      // RULE 1: Public session document
+      const sessionRef = doc(fb.db, 'artifacts', fb.appId, 'public', 'data', 'house_sessions', sessionCode);
+      fb.unsubSession = onSnapshot(
+        sessionRef,
+        (docSnap) => {
+          if (!docSnap.exists()) return;
+          const d = docSnap.data();
+          if (!d || !d.roomName) return;
+          applyIncomingStudentMeta({
+            round: Number(d.round) || 1,
+            roomName: d.roomName,
+            pronoun: d.pronoun || 'He',
+            verb: d.verb || 'is',
+            scrambleType: d.scrambleType === 'letters' ? 'letters' : 'words',
+            roomWordRevealed: Boolean(d.roomWordRevealed),
+            questionText: d.questionText || ''
+          });
+        },
+        () => {
+          // Error callback required by Firestore listener rules
+        }
+      );
+    }
+
+    async function submitStudentCompletion() {
+      if (!fb.ready || !fb.user || !state.sessionCode || !state.studentPuzzleMeta) return;
+      const nameInput = document.getElementById('student-name-input');
+      const displayName = (nameInput?.value || state.studentName || 'Student').trim() || 'Student';
+      state.studentName = displayName;
+
+      const docId = `${state.sessionCode}_r${state.studentPuzzleMeta.round}_${state.studentId}`;
+      try {
+        const subRef = doc(fb.db, 'artifacts', fb.appId, 'public', 'data', 'house_submissions', docId);
+        await setDoc(subRef, {
+          sessionCode: state.sessionCode,
+          round: state.studentPuzzleMeta.round,
+          studentId: state.studentId,
+          studentName: displayName,
+          solvedAt: Date.now()
+        });
+      } catch (e) {
+        // Ignore network errors silently
+      }
+    }
+
+    function renderStudentView() {
+      const container = document.getElementById('student-scramble-container');
+      const roundEl = document.getElementById('student-round-num');
+      const modeBadge = document.getElementById('student-mode-badge');
+      const helperActions = document.getElementById('student-helper-actions');
+      const listenBtn = document.getElementById('btn-student-listen');
+      const footerStatus = document.getElementById('student-footer-status');
+      const soundIcon = document.getElementById('student-sound-icon');
+
+      if (soundIcon) soundIcon.textContent = state.soundEnabled ? '🔊' : '🔇';
+
+      const meta = state.studentPuzzleMeta;
+      const s = state.studentScramble;
+      if (!container || !meta || !s) return;
+
+      if (roundEl) roundEl.textContent = meta.round || 1;
+      if (modeBadge) {
+        modeBadge.textContent = s.type === 'letters' ? '🔤 Spell the Room' : '📝 Sentence';
+      }
+      if (listenBtn) {
+        listenBtn.classList.toggle('hidden', !meta.questionText);
+      }
+      if (helperActions) {
+        helperActions.classList.toggle('hidden', s.solved);
+      }
+
+      const roomWordRevealed = Boolean(meta.roomWordRevealed) || s.solved;
+
+      if (s.solved) {
+        const solvedSentence = `${meta.pronoun} ${meta.verb} in the ${meta.roomName}.`;
+        container.innerHTML = `
+          <div class="rounded-2xl bg-gradient-to-b from-emerald-50 to-teal-50 border-4 border-emerald-400 p-5 sm:p-6 flex flex-col items-center text-center gap-3 shadow-md animate-pop">
+            <span class="text-5xl">🎉</span>
+            <div class="text-sm font-extrabold uppercase tracking-wider text-emerald-700">Awesome Job!</div>
+            <div class="font-display font-bold text-2xl sm:text-4xl text-emerald-950">${solvedSentence}</div>
+            <button id="btn-student-play-answer" type="button"
+              class="btn-game mt-1 px-5 py-2.5 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white border-b-4 border-emerald-700 font-display font-bold text-lg shadow-md">
+              🔊 Play Answer
+            </button>
+          </div>
+        `;
+        document.getElementById('btn-student-play-answer')?.addEventListener('click', () => {
+          state.soundEnabled = true;
+          if (soundIcon) soundIcon.textContent = '🔊';
+          speakText(solvedSentence, { isAuto: false, target: 'answer' });
+        });
+        if (footerStatus) {
+          footerStatus.textContent = fb.ready
+            ? '✨ Great work! Your screen will update automatically when your teacher starts the next house.'
+            : '✨ Great work! Scan the next QR code when your teacher starts a new house.';
+        }
+        return;
+      }
+
+      const errorClass = s.hasError ? 'animate-shake border-rose-400 bg-rose-50' : 'border-amber-200 bg-amber-50/70';
+
+      if (s.type === 'words') {
+        const usedIds = new Set(s.slots.filter(Boolean));
+        const slotsHTML = s.slots.map((tileId, idx) => {
+          if (!tileId) {
+            return `
+              <div class="min-w-[80px] sm:min-w-[104px] h-12 sm:h-14 px-3 rounded-xl border-3 border-dashed border-amber-300 bg-white flex items-center justify-center text-amber-300 font-display font-bold text-xl">
+                ${idx + 1}
+              </div>
+            `;
+          }
+          const tile = s.bank.find(t => t.id === tileId);
+          return `
+            <button type="button" data-student-slot="${idx}"
+              class="student-slot-btn btn-game min-w-[80px] sm:min-w-[104px] h-12 sm:h-14 px-4 rounded-xl bg-sky-500 hover:bg-sky-600 text-white border-b-4 border-sky-700 font-display font-bold text-xl sm:text-2xl shadow-md">
+              ${tile ? tile.text : ''}
+            </button>
+          `;
+        }).join('');
+
+        const bankHTML = s.bank.map(tile => {
+          const isUsed = usedIds.has(tile.id);
+          if (tile.isRoomWord && !roomWordRevealed) {
+            return `
+              <div class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-100 border-3 border-dashed border-amber-400 font-display font-bold text-lg sm:text-xl text-amber-900"
+                title="Watch the smartboard to reveal this room word">
+                <span>🏠 ?</span>
+                <span class="text-xs font-extrabold uppercase bg-amber-200 px-2 py-0.5 rounded-md">Wait for Board</span>
+              </div>
+            `;
+          }
+          return `
+            <button type="button" data-student-tile="${tile.id}" ${isUsed ? 'disabled' : ''}
+              class="student-bank-btn btn-game px-5 py-2.5 rounded-xl border-2 border-b-4 font-display font-bold text-xl sm:text-2xl shadow-sm transition-all ${
+                isUsed
+                  ? 'bg-slate-100 text-slate-300 border-slate-200 cursor-default scale-95'
+                  : tile.isRoomWord
+                    ? 'bg-emerald-100 hover:bg-emerald-200 text-emerald-950 border-emerald-500'
+                    : 'bg-white hover:bg-amber-50 text-amber-950 border-amber-400'
+              }">
+              ${tile.text}
+            </button>
+          `;
+        }).join('');
+
+        container.innerHTML = `
+          <div class="rounded-2xl border-2 ${errorClass} p-4 sm:p-5 flex flex-col gap-5 transition-colors">
+            <div class="flex flex-wrap items-center justify-center gap-2.5 min-h-[56px]">
+              ${slotsHTML}
+              <span class="font-display font-bold text-3xl text-amber-900 select-none">.</span>
+            </div>
+            <div class="flex flex-wrap items-center justify-center gap-3 pt-4 border-t-2 border-amber-200/80">
+              ${bankHTML}
+            </div>
+          </div>
+        `;
+      } else {
+        const usedIds = new Set(s.slotTemplate.filter(sl => !sl.isSpace && sl.tileId).map(sl => sl.tileId));
+        const slotsHTML = s.slotTemplate.map((sl, idx) => {
+          if (sl.isSpace) return `<div class="w-4 sm:w-6"></div>`;
+          if (!sl.tileId) {
+            return `
+              <div class="w-11 h-12 sm:w-13 sm:h-14 rounded-xl border-3 border-dashed border-amber-300 bg-white flex items-center justify-center text-amber-300 font-display font-bold text-xl">
+                _
+              </div>
+            `;
+          }
+          const tile = s.bank.find(t => t.id === sl.tileId);
+          return `
+            <button type="button" data-student-slot="${idx}"
+              class="student-slot-btn btn-game w-11 h-12 sm:w-13 sm:h-14 rounded-xl bg-sky-500 hover:bg-sky-600 text-white border-b-4 border-sky-700 font-display font-bold text-2xl shadow-md">
+              ${tile ? tile.text : ''}
+            </button>
+          `;
+        }).join('');
+
+        const bankHTML = s.bank.map(tile => {
+          const isUsed = usedIds.has(tile.id);
+          if (!roomWordRevealed) {
+            return `
+              <div class="w-11 h-12 sm:w-13 sm:h-14 rounded-xl bg-amber-100 text-amber-800 border-2 border-dashed border-amber-400 font-display font-bold text-2xl flex items-center justify-center">
+                ?
+              </div>
+            `;
+          }
+          return `
+            <button type="button" data-student-tile="${tile.id}" ${isUsed ? 'disabled' : ''}
+              class="student-bank-btn btn-game w-11 h-12 sm:w-13 sm:h-14 rounded-xl border-2 border-b-4 font-display font-bold text-2xl shadow-sm transition-all ${
+                isUsed
+                  ? 'bg-slate-100 text-slate-300 border-slate-200 cursor-default scale-95'
+                  : 'bg-white hover:bg-emerald-50 text-amber-950 border-emerald-400'
+              }">
+              ${tile.text}
+            </button>
+          `;
+        }).join('');
+
+        container.innerHTML = `
+          <div class="rounded-2xl border-2 ${errorClass} p-4 sm:p-5 flex flex-col gap-5 transition-colors">
+            <div class="flex flex-wrap items-center justify-center gap-2 min-h-[56px]">
+              <span class="font-display font-bold text-2xl sm:text-3xl text-amber-950 mr-1.5">${s.starter}</span>
+              ${slotsHTML}
+              <span class="font-display font-bold text-3xl text-amber-900 select-none">.</span>
+            </div>
+            <div class="flex flex-wrap items-center justify-center gap-2.5 pt-4 border-t-2 border-amber-200/80">
+              ${bankHTML}
+            </div>
+          </div>
+        `;
+      }
+
+      if (footerStatus) {
+        footerStatus.textContent = roomWordRevealed
+          ? 'Tap the tiles in order to build the answer!'
+          : 'Start placing the words — the room word will unlock when shown on the board!';
+      }
+
+      container.querySelectorAll('.student-bank-btn').forEach(btn => {
+        btn.addEventListener('click', () => handleStudentBankTileClick(btn.dataset.studentTile));
+      });
+      container.querySelectorAll('.student-slot-btn').forEach(btn => {
+        btn.addEventListener('click', () => handleStudentSlotClick(Number(btn.dataset.studentSlot)));
+      });
+    }
+
+    function handleStudentBankTileClick(tileId) {
+      const s = state.studentScramble;
+      if (!s || s.solved) return;
+      s.hasError = false;
+
+      if (s.type === 'words') {
+        const emptyIdx = s.slots.indexOf(null);
+        if (emptyIdx === -1) return;
+        s.slots[emptyIdx] = tileId;
+      } else {
+        const emptySlot = s.slotTemplate.find(sl => !sl.isSpace && !sl.tileId);
+        if (!emptySlot) return;
+        emptySlot.tileId = tileId;
+      }
+
+      playPopSound();
+      checkStudentCompletion();
+      renderStudentView();
+    }
+
+    function handleStudentSlotClick(slotIndex) {
+      const s = state.studentScramble;
+      if (!s || s.solved) return;
+      s.hasError = false;
+
+      if (s.type === 'words') {
+        s.slots[slotIndex] = null;
+      } else if (s.slotTemplate[slotIndex] && !s.slotTemplate[slotIndex].isSpace) {
+        s.slotTemplate[slotIndex].tileId = null;
+      }
+
+      playPopSound();
+      renderStudentView();
+    }
+
+    function checkStudentCompletion() {
+      const s = state.studentScramble;
+      const meta = state.studentPuzzleMeta;
+      if (!s || !meta || s.solved) return;
+
+      let allFilled = false;
+      let isCorrect = false;
+
+      if (s.type === 'words') {
+        allFilled = s.slots.every(Boolean);
+        if (allFilled) {
+          const built = s.slots.map(id => {
+            const t = s.bank.find(item => item.id === id);
+            return t ? t.text : '';
+          });
+          isCorrect = built.join('|') === s.solution.join('|');
+        }
+      } else {
+        const letterSlots = s.slotTemplate.filter(sl => !sl.isSpace);
+        allFilled = letterSlots.every(sl => Boolean(sl.tileId));
+        if (allFilled) {
+          isCorrect = letterSlots.every(sl => {
+            const t = s.bank.find(item => item.id === sl.tileId);
+            return t && t.text === sl.expected;
+          });
+        }
+      }
+
+      if (!allFilled) return;
+
+      if (isCorrect) {
+        s.solved = true;
+        s.hasError = false;
+        playSuccessChime();
+        launchConfetti();
+        submitStudentCompletion();
+        const solvedSentence = `${meta.pronoun} ${meta.verb} in the ${meta.roomName}.`;
+        setTimeout(() => speakText(solvedSentence, { isAuto: false, target: 'answer' }), 350);
+      } else {
+        s.hasError = true;
+        playWrongBump();
+      }
+    }
+
+    function enterStudentPreview() {
+      const room = getTargetRoom();
+      if (!room) return;
+      const { pronoun, verb } = getPronounAndVerb();
+
+      state.isStudentPreview = true;
+      closeQRModal();
+
+      document.getElementById('app-shell')?.classList.add('hidden');
+      document.getElementById('student-app-shell')?.classList.remove('hidden');
+      document.getElementById('btn-exit-student-preview')?.classList.remove('hidden');
+
+      applyIncomingStudentMeta({
+        round: state.round,
+        roomName: room.name,
+        pronoun,
+        verb,
+        scrambleType: state.scrambleType,
+        roomWordRevealed: state.studentWordAlwaysVisible || isTargetWordRevealed() || state.roundWon,
+        questionText: getQuestionSpeechText()
+      });
+    }
+
+    function exitStudentPreview() {
+      state.isStudentPreview = false;
+      document.getElementById('student-app-shell')?.classList.add('hidden');
+      document.getElementById('btn-exit-student-preview')?.classList.add('hidden');
+      document.getElementById('app-shell')?.classList.remove('hidden');
+      renderAll();
+    }
+
+    /* =========================================================================
+       10. EVENT LISTENERS & INITIALIZATION
+       ========================================================================= */
+
+    // Sound Toggle Button
+    document.getElementById('btn-sound-toggle').addEventListener('click', () => {
+      state.soundEnabled = !state.soundEnabled;
+      if (!state.soundEnabled && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        setSpeakingUI(false);
+      }
+      renderStatsAndControls();
+    });
+
+    // Fullscreen Toggle Button (for Smartboards)
+    document.getElementById('btn-fullscreen').addEventListener('click', () => {
+      try {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen?.();
+        } else {
+          document.exitFullscreen?.();
+        }
+      } catch (e) {
+        // Ignore fullscreen restriction errors in iframes
+      }
+    });
+
+    // People Count Selector (1 or 2)
+    document.querySelectorAll('.people-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const val = Number(btn.dataset.people);
+        if (val === state.peopleCount) return;
+        state.peopleCount = val;
+        generateNewHouse(false);
+      });
+    });
+
+    // Room Count Selector (Random or 2..8)
+    document.querySelectorAll('.room-count-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const val = btn.dataset.rooms;
+        state.roomCountSetting = val === 'random' ? 'random' : Number(val);
+        generateNewHouse(false);
+      });
+    });
+
+    // Scramble Type Selector (Sentence / Letters)
+    document.querySelectorAll('.scramble-type-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const type = btn.dataset.scrambleType;
+        if (type === state.scrambleType) return;
+        state.scrambleType = type;
+        if (!state.roundWon) {
+          state.scramble = buildScramblePuzzle();
+        }
+        renderStatsAndControls();
+        renderScrambleSection();
+        publishSessionToCloud();
+      });
+    });
+
+    // New House Button
+    document.getElementById('btn-new-house').addEventListener('click', () => {
+      generateNewHouse(true);
+    });
+
+    // QR Code Modal Controls
+    document.getElementById('btn-open-qr').addEventListener('click', openQRModal);
+    document.getElementById('btn-close-qr').addEventListener('click', closeQRModal);
+    document.getElementById('qr-modal').addEventListener('click', (e) => {
+      if (e.target.id === 'qr-modal') closeQRModal();
+    });
+    document.getElementById('btn-copy-qr-link').addEventListener('click', copyShareLink);
+    document.getElementById('btn-preview-student').addEventListener('click', enterStudentPreview);
+    document.getElementById('btn-exit-student-preview').addEventListener('click', exitStudentPreview);
+
+    document.getElementById('btn-student-word-sync').addEventListener('click', () => {
+      state.studentWordAlwaysVisible = false;
+      publishSessionToCloud();
+      renderQRModalDetails();
+    });
+    document.getElementById('btn-student-word-always').addEventListener('click', () => {
+      state.studentWordAlwaysVisible = true;
+      publishSessionToCloud();
+      renderQRModalDetails();
+    });
+    document.getElementById('qr-custom-base-url').addEventListener('input', (e) => {
+      state.customBaseUrl = e.target.value;
+      renderQRModalDetails();
+    });
+
+    // Student View Controls
+    document.getElementById('btn-student-shuffle').addEventListener('click', () => {
+      const s = state.studentScramble;
+      if (!s || s.solved) return;
+      s.bank = scrambleDistinct(s.bank, t => t.text);
+      playPopSound();
+      renderStudentView();
+    });
+    document.getElementById('btn-student-clear').addEventListener('click', () => {
+      const s = state.studentScramble;
+      if (!s || s.solved) return;
+      s.hasError = false;
+      if (s.type === 'words') {
+        s.slots = s.slots.map(() => null);
+      } else {
+        s.slotTemplate.forEach(sl => {
+          if (!sl.isSpace) sl.tileId = null;
+        });
+      }
+      playPopSound();
+      renderStudentView();
+    });
+    document.getElementById('btn-student-listen').addEventListener('click', () => {
+      if (state.studentPuzzleMeta?.questionText) {
+        state.soundEnabled = true;
+        renderStudentView();
+        speakText(state.studentPuzzleMeta.questionText, { isAuto: false, target: 'question' });
+      }
+    });
+    document.getElementById('btn-student-sound').addEventListener('click', () => {
+      state.soundEnabled = !state.soundEnabled;
+      if (!state.soundEnabled && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+      renderStudentView();
+    });
+
+    // Listen / Speak Question Button
+    document.getElementById('btn-speak').addEventListener('click', () => {
+      if (!state.soundEnabled) {
+        state.soundEnabled = true;
+        renderStatsAndControls();
+      }
+      speakCurrentQuestion({ isAuto: false });
+    });
+
+    // Play Answer Button
+    document.getElementById('btn-speak-answer').addEventListener('click', () => {
+      if (!state.soundEnabled) {
+        state.soundEnabled = true;
+        renderStatsAndControls();
+      }
+      speakCurrentAnswer();
+    });
+
+    // Scramble Helper Buttons (Hint / Shuffle / Clear in Scramble Header)
+    document.getElementById('btn-scramble-hint').addEventListener('click', handleScrambleHint);
+    document.getElementById('btn-scramble-shuffle').addEventListener('click', handleScrambleShuffle);
+    document.getElementById('btn-scramble-clear').addEventListener('click', handleScrambleClear);
+
+    // Resize confetti canvas on window resize
+    window.addEventListener('resize', resizeConfettiCanvas);
+
+    // Initialize Game (Smartboard Mode or Scanned Student Mode)
+    async function initApp() {
+      resizeConfettiCanvas();
+      state.studentId = (typeof crypto !== 'undefined' && crypto.randomUUID)
+        ? crypto.randomUUID().slice(0, 10)
+        : String(Math.floor(Math.random() * 1e9));
+
+      const params = new URLSearchParams(window.location.search);
+      const isStudentLink = params.get('student') === '1';
+
+      if (isStudentLink) {
+        state.isStudentMode = true;
+        state.sessionCode = params.get('s') || '';
+
+        document.getElementById('app-shell')?.classList.add('hidden');
+        document.getElementById('student-app-shell')?.classList.remove('hidden');
+
+        // Load initial puzzle immediately from QR URL parameters
+        const rmId = params.get('rm');
+        const matchedRoom = ROOM_POOL.find(r => r.id === rmId) || ROOM_POOL[0];
+        applyIncomingStudentMeta({
+          round: Number(params.get('rd')) || 1,
+          roomName: matchedRoom.name,
+          pronoun: params.get('pr') || 'He',
+          verb: params.get('vb') || 'is',
+          scrambleType: params.get('tp') === 'l' ? 'letters' : 'words',
+          roomWordRevealed: params.get('rv') === '1',
+          questionText: ''
+        });
+
+        // Connect live sync so teacher's smartboard changes update this screen automatically
+        const synced = await initCloudSync();
+        if (synced && state.sessionCode) {
+          subscribeToSessionAsStudent(state.sessionCode);
+        }
+      } else {
+        state.sessionCode = createSessionCode();
+        generateNewHouse(false);
+
+        const synced = await initCloudSync();
+        if (synced) {
+          await publishSessionToCloud();
+          subscribeToStudentSubmissions();
+        }
+      }
+    }
+
+    if (document.readyState === 'complete') {
+      initApp();
+    } else {
+      window.addEventListener('load', initApp);
+    }
+  </script>
+</body>
+</html>
